@@ -1,7 +1,7 @@
 # Provider Configuration
 # Specifies the AWS provider and region for Terraform to manage resources in.
 provider "aws" {
-  region = vars.AWS_REGION
+  region = vars.aws_region
 }
 
 variable "key_name" {
@@ -22,7 +22,7 @@ resource "aws_instance" "wordpress_ec2" {
   instance_type          = "t2.micro"  # Free tier eligible instance type
   subnet_id              = aws_subnet.public_subnet.id  # Place in the public subnet
   vpc_security_group_ids = [aws_security_group.ec2_sg.id]  # Attach the EC2 security group
-  key_name               = vars.EC2_KEY_NAME
+  key_name               = vars.ec2_key_name
 
   # TODO: Pass in the 4 variables to the user data script
   user_data = templatefile("wp_rds_install.sh", {

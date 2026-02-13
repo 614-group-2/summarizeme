@@ -4,11 +4,6 @@ provider "aws" {
   region = var.aws_region
 }
 
-variable "key_name" {
-    type = string
-    sensitive = true
-  }
-
 terraform {
   backend "s3" { }
 }

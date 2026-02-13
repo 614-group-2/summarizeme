@@ -48,7 +48,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Set Terraform Vars
-        run: echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV && echo "TF_VAR_ec2_key_name=${{ vars.EC2_KEY_NAME }}" >> $GITHUB_ENV
+        run: echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV && echo "TF_VAR_ec2_key_name=${{ secrets.EC2_KEY_NAME }}" >> $GITHUB_ENV
     
       # Initialize providers and backend
       - name: Terraform Init

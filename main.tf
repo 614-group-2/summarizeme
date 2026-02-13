@@ -10,12 +10,7 @@ variable "key_name" {
   }
 
 terraform {
-  backend "s3" {
-    bucket = "swen-614-team2-bucket" # S3 bucket for state storage
-    key = "prod/terraform.tfstate" # State file path in the bucket
-    region = "us-east-1" # AWS region
-    encrypt=true
-  }
+  backend "s3" { }
 }
 
 # EC2 Instance

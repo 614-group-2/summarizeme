@@ -5,6 +5,11 @@ on:
   # Manual trigger using GitHub Actions UI
   workflow_dispatch:
     inputs:
+      # Input parameter to choose between environments
+      environment:
+        type: environment
+        description: Select the environment
+        required: true
       # Input parameter to choose between apply or destroy actions
       action:
         description: 'Terraform Action to Perform'
@@ -20,6 +25,7 @@ jobs:
     name: "Terraform (${{ github.event.inputs.action }})"
     # Use GitHub-hosted Ubuntu runner
     runs-on: ubuntu-latest
+    environment: "${{ github.event.inputs.environment }}"
 
     steps:
       # Pull the repo so Terraform files are available
@@ -43,7 +49,7 @@ jobs:
     
       # Initialize providers and backend
       - name: Terraform Init
-        run: terraform init
+        run: terraform init -backend-config="bucket=TF_STATE_BUCKET" -backend-config="key=TF_STATE_KEY" -backend-config="region=AWS_REGION"
 
       # Show the execution plan when applying
       - name: Terraform Plan

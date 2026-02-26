@@ -9,7 +9,7 @@ resource "random_id" "app_bucket_suffix" {
 
 resource "aws_s3_bucket" "app_storage" {
     bucket = "summarizeme-${var.env}-app-${random_id.app_bucket_suffix.hex}"
-
+    force_destroy = true
 
     tags = {
         Project = "summarizeme"

@@ -25,7 +25,7 @@ resource "aws_instance" "my_server" {
    ami           = data.aws_ami.amazonlinux.id  # Use the AMI ID from the data source
    instance_type = var.instance_type            # Use the instance type from variables
    key_name      = var.ec2_key_name          # Specify the SSH key pair name
-   user_data = file("./wp_install.sh")
+   user_data = file("./startup.sh")
 
    vpc_security_group_ids = [aws_security_group.allow_http.id]
   

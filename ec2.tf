@@ -1,0 +1,36 @@
+
+# Allow HTTP traffic from the internet
+resource "aws_security_group" "allow_http" {
+  name        = "allow_http"
+  description = "Allow HTTP inbound traffic"
+
+  ingress {
+    description = "HTTP from anywhere"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"] # Open to public
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+# EC2 instance resource definition
+resource "aws_instance" "my_server" {
+   ami           = data.aws_ami.amazonlinux.id  # Use the AMI ID from the data source
+   instance_type = var.instance_type            # Use the instance type from variables
+   key_name      = var.ec2_key_name          # Specify the SSH key pair name
+   user_data = file("./wp_install.sh")
+
+   vpc_security_group_ids = [aws_security_group.allow_http.id]
+  
+   # Add tags to the EC2 instance for identification
+   tags = {
+     Name = "my ec2"
+   }                  
+}

@@ -38,6 +38,35 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+# --- S3 and DynamoDB Permissions ---
+resource "aws_iam_role_policy" "lambda_app_policy" {
+  name = "summarizeme-lambda-app-policy"
+  role = aws_iam_role.lambda_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:PutObject",
+          "s3:GetObject"
+        ]
+        Resource = "${aws_s3_bucket.app_storage.arn}/*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:PutItem",
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:UpdateItem"
+        ]
+        Resource = aws_dynamodb_table.lectures.arn
+      }
+    ]
+  })
+}
 # Creates the log group ahead of time so Terraform manages it. For CloudWatch
 
 resource "aws_cloudwatch_log_group" "lambda_logs" {
@@ -69,7 +98,12 @@ resource "aws_lambda_function" "process_lecture" {
   runtime = "python3.12"
   timeout = 30
   memory_size = 128
-
+  environment {
+      variables = {
+        S3_BUCKET    = aws_s3_bucket.app_storage.bucket
+        DYNAMO_TABLE = aws_dynamodb_table.lectures.name
+      }
+    }
   tags = {
     Project = "SummarizeMe"
     Env = var.env

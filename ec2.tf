@@ -22,15 +22,17 @@ resource "aws_security_group" "allow_http" {
 
 # EC2 instance resource definition
 resource "aws_instance" "my_server" {
-   ami           = data.aws_ami.amazonlinux.id  # Use the AMI ID from the data source
-   instance_type = var.instance_type            # Use the instance type from variables
-   key_name      = var.ec2_key_name          # Specify the SSH key pair name
-   user_data = file("./startup.sh")
+    ami           = data.aws_ami.amazonlinux.id  # Use the AMI ID from the data source
+    instance_type = var.instance_type            # Use the instance type from variables
+    key_name      = var.ec2_key_name          # Specify the SSH key pair name
+    user_data = templatefile("./startup.sh.tpl", {
+      api_url = aws_api_gateway_stage.api.invoke_url
+  })
 
-   vpc_security_group_ids = [aws_security_group.allow_http.id]
+    vpc_security_group_ids = [aws_security_group.allow_http.id]
   
-   # Add tags to the EC2 instance for identification
-   tags = {
-     Name = "my ec2"
-   }                  
+    # Add tags to the EC2 instance for identification
+    tags = {
+      Name = "summarizeme-app-${var.env}"
+  }                  
 }

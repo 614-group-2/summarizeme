@@ -38,6 +38,7 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+
 # Additional permissions so Lambda can:
 # - start/check AWS Transcribe jobs
 # - update DynamoDB job state
@@ -135,6 +136,7 @@ resource "aws_lambda_function" "process_lecture" {
   runtime = "python3.12"
   timeout = 30
   memory_size = 128
+<<<<<<< HEAD
 
   environment {
     variables = {
@@ -149,6 +151,14 @@ resource "aws_lambda_function" "process_lecture" {
     aws_cloudwatch_log_group.lambda_logs
   ]
 
+=======
+  environment {
+      variables = {
+        S3_BUCKET    = aws_s3_bucket.app_storage.bucket
+        DYNAMO_TABLE = aws_dynamodb_table.lectures.name
+      }
+    }
+>>>>>>> 0045ff5 (adding lambda, missed it on last push)
   tags = {
     Project = "SummarizeMe"
     Env = var.env

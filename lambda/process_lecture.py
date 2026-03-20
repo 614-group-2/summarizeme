@@ -17,7 +17,7 @@ dynamodb = boto3.resource("dynamodb")
 # Environment variables
 TABLE_NAME = os.environ["LECTURES_TABLE"]
 SOURCE_BUCKET = os.environ["LECTURES_BUCKET"]
-TRANSCRIPT_BUCKET = os.environ["TRANSCRIPTS_OUTPUT_BUCKET"]
+TRANSCRIPT_BUCKET = os.environ["TRANSCRIPT_OUTPUT_BUCKET"]
 TRANSCRIPT_PREFIX = os.environ.get("TRANSCRIPT_OUTPUT_PREFIX", "transcripts/")
 
 table = dynamodb.Table(TABLE_NAME)

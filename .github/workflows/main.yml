@@ -1,4 +1,4 @@
-name: "Github Actions Activity"
+name: "Terraform"
 
 # Defines when the workflow will run
 on:
@@ -48,7 +48,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Set Terraform Vars
-        run: echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV && echo "TF_VAR_ec2_key_name=${{ secrets.EC2_KEY_NAME }}" >> $GITHUB_ENV && echo "TF_VAR_env=${{ github.event.inputs.environment }}" >> $GITHUB_ENV
+        run: echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV && echo "TF_VAR_ec2_key_name=${{ secrets.TF_VAR_EC2_KEY_NAME }}" >> $GITHUB_ENV && echo "TF_VAR_env=${{ github.event.inputs.environment }}" >> $GITHUB_ENV
     
       # Initialize providers and backend
       - name: Terraform Init

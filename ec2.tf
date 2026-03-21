@@ -36,7 +36,9 @@ resource "aws_instance" "flask_server" {
     instance_type = var.instance_type            # Use the instance type from variables
     key_name      = var.ec2_key_name          # Specify the SSH key pair name
     user_data = templatefile("./startup.sh.tpl", {
-      api_url = aws_api_gateway_stage.api.invoke_url
+      api_url = aws_api_gateway_stage.api.invoke_url,
+      git_username = var.git_username,
+      gh_token = var.gh_token
   })
 
     vpc_security_group_ids = [aws_security_group.allow_http.id]

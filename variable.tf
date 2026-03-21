@@ -13,6 +13,16 @@ variable "ec2_key_name" {
     type = string
   }
 
+variable "git_username" {
+    type = string
+    sensitive=true
+  }
+
+variable "gh_token" {
+    type = string
+    sensitive=true
+  }
+
 variable "env" {
   type        = string
   default     = "dev"

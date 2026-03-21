@@ -7,3 +7,7 @@ output "api_gateway_id" {
   description = "REST API ID"
   value       = aws_api_gateway_rest_api.summarizeme.id
 }
+
+output "ec2_public_ip" {
+  value = aws_instance.flask_server.public_ip
+}

@@ -7,6 +7,7 @@ from datetime import datetime
 
 app = Flask(__name__)
 app.secret_key = "summarizeme-dev-key"
+app.config['MAX_CONTENT_LENGTH'] = 700 * 1024 * 1024  # 700 MB limit
 
 API_URL = os.environ.get("API_URL", "http://localhost")
 

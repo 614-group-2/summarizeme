@@ -1,8 +1,23 @@
 from flask import Flask, render_template, request, redirect, flash
+import boto3
+import uuid
+import os
+import requests as http_requests
+from datetime import datetime
 
 app = Flask(__name__)
 app.secret_key = "summarizeme-dev-key"
 
+API_URL = os.environ.get("API_URL", "http://localhost")
+
+# AWS clients
+s3 = boto3.client("s3")
+dynamodb = boto3.resource("dynamodb")
+
+# These will need to be set via environment variables on EC2
+BUCKET_NAME = os.environ.get("BUCKET_NAME", "")
+TABLE_NAME = os.environ.get("TABLE_NAME", "SummarizeMe-Lectures")
+table = dynamodb.Table(TABLE_NAME)
 @app.route("/")
 def home():
     return redirect("/dashboard")
@@ -14,9 +29,33 @@ def upload():
         title = request.form.get("title", "Untitled Lecture")
         
         if file:
-            # TODO: Send to API Gateway → Lambda → S3
+            user_id = "demo-user-123"  # TODO: replace with Cognito user
+            job_id = str(uuid.uuid4())
+            s3_key = f"uploads/{job_id}/{file.filename}"
+            
+            # 1. Upload file to S3
+            s3.upload_fileobj(file, BUCKET_NAME, s3_key)
+            
+            # 2. Create DynamoDB record
+            table.put_item(Item={
+                "UserID": user_id,
+                "JobID": job_id,
+                "Status": "UPLOADED",
+                "title": title,
+                "filename": file.filename,
+                "createdAt": datetime.now().isoformat(),
+                "sourceS3Key": s3_key
+            })
+            
+            # 3. Call API Gateway to start processing
+            http_requests.post(f"{API_URL}/process", json={
+                "userId": user_id,
+                "jobId": job_id,
+                "s3Key": s3_key
+            })
+            
             flash(f"'{title}' uploaded! Processing will begin shortly.", "success")
-            return redirect("/")
+            return redirect("/dashboard")
         else:
             flash("Please select a file.", "error")
     

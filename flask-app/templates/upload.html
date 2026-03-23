@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SummarizeMe - Upload</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+</head>
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-dark px-4" style="background-color: #1a1a2e; border-bottom: 2px solid #FF9900;">
+        <a class="navbar-brand fw-bold" href="/" style="color: #FF9900;">SummarizeMe</a>
+    </nav>
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="container mt-3">
+            {% for category, message in messages %}
+            <div class="alert alert-{{ 'success' if category == 'success' else 'danger' }} alert-dismissible fade show">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Upload Form -->
+    <div style="background-color: #f5f5f5; min-height: calc(100vh - 66px); padding: 32px;">
+        <div class="container" style="max-width: 600px;">
+            
+            <h1 style="font-family: Georgia, serif; font-size: 28px; color: #1a1a2e;">Upload Lecture</h1>
+            <p class="text-muted mb-4">Upload an audio or video recording and we'll generate summaries automatically</p>
+
+            <div style="background: #fff; border-radius: 10px; padding: 32px; border: 1px solid #eee; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
+                <form method="POST" action="/" enctype="multipart/form-data">
+                    
+                    <!-- Title -->
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Lecture Title</label>
+                        <input type="text" name="title" class="form-control" placeholder="e.g. Intro to Cloud Computing" required>
+                    </div>
+
+                    <!-- File Upload -->
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Recording File</label>
+                        <input type="file" name="lecture_file" class="form-control" accept=".mp3,.mp4,.wav,.flac,.ogg,.webm" required>
+                        <div class="form-text">Accepted: MP3, MP4, WAV, FLAC, OGG, WebM</div>
+                    </div>
+
+                    <!-- Options -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold small">Summary Options</label>
+                        <div class="d-flex gap-3">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" name="full_summary" checked>
+                                <label class="form-check-label small">Full summary</label>
+                            </div>
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" name="top_topics" checked>
+                                <label class="form-check-label small">Top topics</label>
+                            </div>
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" name="audio_playback" checked>
+                                <label class="form-check-label small">Audio playback</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn w-100 fw-semibold" style="background-color: #FF9900; color: white; padding: 10px; border-radius: 8px;">
+                        Start Processing
+                    </button>
+                </form>
+            </div>
+
+            <!-- Pipeline Info -->
+            <div class="text-center mt-3 p-3" style="background: #fff; border-radius: 10px; border: 1px solid #eee;">
+                <p class="text-muted small mb-2">Processing pipeline:</p>
+                <div class="d-flex justify-content-center align-items-center gap-2 small text-muted">
+                    <span style="background: #f0f0f0; padding: 4px 10px; border-radius: 6px;">Transcribe</span>
+                    &rarr;
+                    <span style="background: #f0f0f0; padding: 4px 10px; border-radius: 6px;">Comprehend</span>
+                    &rarr;
+                    <span style="background: #f0f0f0; padding: 4px 10px; border-radius: 6px;">Bedrock</span>
+                    &rarr;
+                    <span style="background: #f0f0f0; padding: 4px 10px; border-radius: 6px;">Polly</span>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

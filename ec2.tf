@@ -4,6 +4,16 @@ resource "aws_security_group" "allow_http" {
   name        = "allow_http"
   description = "Allow HTTP inbound traffic"
 
+  # Ingress rule for SSH access (port 22)
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+
+    cidr_blocks = ["0.0.0.0/0"] 
+    description = "Allow SSH inbound traffic" 
+  }
+
   ingress {
     description = "HTTP from anywhere"
     from_port   = 80
@@ -21,12 +31,13 @@ resource "aws_security_group" "allow_http" {
 }
 
 # EC2 instance resource definition
-resource "aws_instance" "my_server" {
+resource "aws_instance" "flask_server" {
     ami           = data.aws_ami.amazonlinux.id  # Use the AMI ID from the data source
     instance_type = var.instance_type            # Use the instance type from variables
     key_name      = var.ec2_key_name          # Specify the SSH key pair name
     user_data = templatefile("./startup.sh.tpl", {
       api_url = aws_api_gateway_stage.api.invoke_url
+      gh_token = var.gh_token
   })
 
     vpc_security_group_ids = [aws_security_group.allow_http.id]

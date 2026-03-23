@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SummarizeMe - Dashboard</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+</head>
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-dark px-4" style="background-color: #1a1a2e; border-bottom: 2px solid #FF9900;">
+        <a class="navbar-brand fw-bold" href="/dashboard" style="color: #FF9900;">SummarizeMe</a>
+        <div class="d-flex gap-3">
+            <a href="/dashboard" style="color: #FF9900; text-decoration: none; font-size: 14px;">Dashboard</a>
+            <a href="/upload" style="color: #ccc; text-decoration: none; font-size: 14px;">Upload</a>
+        </div>
+    </nav>
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="container mt-3">
+            {% for category, message in messages %}
+            <div class="alert alert-{{ 'success' if category == 'success' else 'danger' }} alert-dismissible fade show">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Dashboard -->
+    <div style="background-color: #f5f5f5; min-height: calc(100vh - 66px); padding: 32px;">
+        <div class="container" style="max-width: 900px;">
+            
+            <!-- Header -->
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h1 style="font-family: Georgia, serif; font-size: 28px; color: #1a1a2e;">My Lectures</h1>
+                    <p class="text-muted small mb-0">{{ lectures|length }} lecture{{ 's' if lectures|length != 1 }} uploaded</p>
+                </div>
+                <a href="/upload" class="btn fw-semibold" style="background-color: #FF9900; color: white; border-radius: 8px;">+ Upload Lecture</a>
+            </div>
+
+            <!-- Lecture List -->
+            {% if lectures %}
+                {% for lecture in lectures %}
+                <div style="background: #fff; border-radius: 10px; padding: 20px 24px; margin-bottom: 12px; border: 1px solid #eee; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h3 style="font-size: 16px; font-weight: 600; color: #1a1a2e; margin-bottom: 4px;">{{ lecture.title }}</h3>
+                            <p class="text-muted small mb-0">Uploaded {{ lecture.created_at }}</p>
+                        </div>
+                        <div class="d-flex align-items-center gap-3">
+                            {% if lecture.status == 'COMPLETE' %}
+                                <span style="background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">COMPLETE</span>
+                                <a href="/results/{{ lecture.job_id }}" style="color: #ccc; text-decoration: none;">&rarr;</a>
+                            {% elif lecture.status == 'TRANSCRIBING' %}
+                                <span style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">TRANSCRIBING</span>
+                            {% elif lecture.status == 'SUMMARIZING' %}
+                                <span style="background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">SUMMARIZING</span>
+                            {% elif lecture.status == 'UPLOADED' %}
+                                <span style="background: #f3e8ff; color: #6b21a8; border: 1px solid #c4b5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">UPLOADED</span>
+                            {% elif lecture.status == 'FAILED' %}
+                                <span style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">FAILED</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="text-center py-5">
+                    <p class="text-muted fs-5">No lectures uploaded yet</p>
+                    <a href="/upload" class="btn fw-semibold" style="background-color: #FF9900; color: white; border-radius: 8px;">Upload Your First Lecture</a>
+                </div>
+            {% endif %}
+
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

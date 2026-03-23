@@ -1,5 +1,9 @@
 #!/bin/bash
 echo "API_URL=${api_url}" >> /etc/environment
+echo "BUCKET_NAME=${bucket_name}" >> /etc/environment
+export BUCKET_NAME="${bucket_name}"
+echo "TABLE_NAME=${table_name}" >> /etc/environment
+export TABLE_NAME="${table_name}"
 export API_URL="${api_url}"
 
 echo y | sudo yum install git
@@ -11,8 +15,6 @@ git clone https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.
 
 cd summarizeme
 
-# TODO: remove this line before merge
-git checkout connect-ec2
 git pull
 
 cd flask-app

@@ -63,12 +63,12 @@ def upload():
 
 @app.route("/dashboard")
 def dashboard():
-    # TODO: Replace with actual API Gateway call to get lectures
-    lectures = [
-        {"job_id": "abc-123", "title": "Intro to Cloud Computing", "status": "COMPLETE", "created_at": "2026-03-01"},
-        {"job_id": "def-456", "title": "Data Structures Lecture 5", "status": "TRANSCRIBING", "created_at": "2026-03-02"},
-        {"job_id": "ghi-789", "title": "Operating Systems - Processes", "status": "UPLOADED", "created_at": "2026-03-03"},
-    ]
+    user_id = "demo-user-123"  # TODO: replace with Cognito user
+    
+    response = table.query(
+        KeyConditionExpression=boto3.dynamodb.conditions.Key("UserID").eq(user_id)
+    )
+    lectures = response.get("Items", [])
     
     return render_template("dashboard.html", lectures=lectures)
 

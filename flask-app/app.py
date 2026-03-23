@@ -11,8 +11,8 @@ app.secret_key = "summarizeme-dev-key"
 API_URL = os.environ.get("API_URL", "http://localhost")
 
 # AWS clients
-s3 = boto3.client("s3")
-dynamodb = boto3.resource("dynamodb")
+s3 = boto3.client("s3", region_name="us-east-1")
+dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
 
 # These will need to be set via environment variables on EC2
 BUCKET_NAME = os.environ.get("BUCKET_NAME", "")

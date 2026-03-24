@@ -81,7 +81,7 @@ resource "aws_iam_role_policy" "ec2_app_policy" {
       },
       {
         Effect = "Allow"
-        Action = ["dynamodb:PutItem", "dynamodb:Query", "dynamodb:GetItem"]
+        Action = ["dynamodb:PutItem", "dynamodb:Query", "dynamodb:GetItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.lectures.arn
       }
     ]

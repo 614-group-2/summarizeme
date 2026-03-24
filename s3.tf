@@ -51,3 +51,14 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "app_storage" {
     }
   }
 }
+
+resource "aws_s3_bucket_cors_configuration" "app_storage" {
+  bucket = aws_s3_bucket.app_storage.id
+
+  cors_rule {
+    allowed_headers = ["*"]
+    allowed_methods = ["PUT", "POST", "GET"]
+    allowed_origins = ["*"]
+    max_age_seconds = 3000
+  }
+}

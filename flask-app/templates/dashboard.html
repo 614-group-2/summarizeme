@@ -52,16 +52,19 @@
                             <p class="text-muted small mb-0">Uploaded {{ lecture.created_at }}</p>
                         </div>
                         <div class="d-flex align-items-center gap-3">
-                            {% if lecture.status == 'COMPLETE' %}
+                            {% if lecture.Status == 'COMPLETE' %}
                                 <span style="background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">COMPLETE</span>
                                 <a href="/results/{{ lecture.job_id }}" style="color: #ccc; text-decoration: none;">&rarr;</a>
-                            {% elif lecture.status == 'TRANSCRIBING' %}
+                            {% elif lecture.Status == 'TRANSCRIBING' %}
                                 <span style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">TRANSCRIBING</span>
-                            {% elif lecture.status == 'SUMMARIZING' %}
+                            {% elif lecture.Status == 'TRANSCRIBED' %}
+                                <span style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">TRANSCRIBED</span>
+                            {% elif lecture.Status == 'SUMMARIZING' %}
+                                {% elif lecture.Status == 'SUMMARIZING' %}
                                 <span style="background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">SUMMARIZING</span>
-                            {% elif lecture.status == 'UPLOADED' %}
+                            {% elif lecture.Status == 'UPLOADED' %}
                                 <span style="background: #f3e8ff; color: #6b21a8; border: 1px solid #c4b5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">UPLOADED</span>
-                            {% elif lecture.status == 'FAILED' %}
+                            {% elif lecture.Status == 'FAILED' %}
                                 <span style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">FAILED</span>
                             {% endif %}
                         </div>
@@ -79,5 +82,11 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    // Refresh dashboard every 15 seconds
+    setTimeout(function() {
+        window.location.reload();
+    }, 15000);
+</script>
 </body>
 </html>

@@ -57,7 +57,10 @@
                                 <a href="/results/{{ lecture.job_id }}" style="color: #ccc; text-decoration: none;">&rarr;</a>
                             {% elif lecture.status == 'TRANSCRIBING' %}
                                 <span style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">TRANSCRIBING</span>
+                            {% elif lecture.status == 'TRANSCRIBED' %}
+                                <span style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">TRANSCRIBED</span>
                             {% elif lecture.status == 'SUMMARIZING' %}
+                                {% elif lecture.status == 'SUMMARIZING' %}
                                 <span style="background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">SUMMARIZING</span>
                             {% elif lecture.status == 'UPLOADED' %}
                                 <span style="background: #f3e8ff; color: #6b21a8; border: 1px solid #c4b5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">UPLOADED</span>

@@ -77,6 +77,16 @@ def start_processing():
         ExpressionAttributeValues={":val": "UPLOADED"}
     )
     
+    api_url = f"{API_URL}/process"
+    payload = {
+        "userId": data["userId"],
+        "jobId": data["jobId"],
+        "s3Key": data["s3Key"]
+    }
+    
+    print(f"Calling API Gateway: {api_url}")
+    print(f"Payload: {payload}")
+    
     try:
         http_requests.post(f"{API_URL}/process", json={
             "userId": data["userId"],

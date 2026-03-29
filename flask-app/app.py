@@ -4,6 +4,8 @@ import uuid
 import os
 import requests as http_requests
 from datetime import datetime
+from boto3.dynamodb.conditions import Key
+import json
 
 app = Flask(__name__)
 app.secret_key = "summarizeme-dev-key"
@@ -143,6 +145,23 @@ def dashboard():
     lectures = response.get("Items", [])
     
     return render_template("dashboard.html", lectures=lectures)
+
+@app.route("/result/<job_id>")
+def results(job_id):
+    user_id = "demo-user-123"
+    
+    response = table.get_item(
+        Key={"UserID": user_id, "JobID": job_id}
+    )
+    result = response.get("Item", {})
+    # TODO: Read transcript from S3
+    transcript = ""
+    
+    # TODO: Read summary from S3
+    
+    # TODO: Get Polly audio URL
+    
+    return render_template("result.html", result=result, transcript=transcript)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=80, debug=True)

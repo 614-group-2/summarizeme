@@ -59,6 +59,7 @@
                                 <span style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">TRANSCRIBING</span>
                             {% elif lecture.Status == 'TRANSCRIBED' %}
                                 <span style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">TRANSCRIBED</span>
+                                <a href="/results/{{ lecture.JobID }}" style="color: #ccc; text-decoration: none;">›</a>
                             {% elif lecture.Status == 'SUMMARIZING' %}
                                 {% elif lecture.Status == 'SUMMARIZING' %}
                                 <span style="background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">SUMMARIZING</span>

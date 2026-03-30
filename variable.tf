@@ -22,3 +22,10 @@ variable "env" {
   default     = "dev"
   description = "Deployment environment"
 }
+
+# TODO(Cognito): Set this after creating aws_cognito_user_pool (or pass via tfvars) so API Gateway uses COGNITO_USER_POOLS instead of NONE.
+variable "cognito_user_pool_arn" {
+  type        = string
+  default     = ""
+  description = "Cognito User Pool ARN for API Gateway COGNITO_USER_POOLS authorizer; leave empty to use NONE auth until Cognito exists"
+}

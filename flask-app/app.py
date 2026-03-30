@@ -4,13 +4,15 @@ import uuid
 import os
 import requests as http_requests
 from datetime import datetime
-from boto3.dynamodb.conditions import Key
 
 app = Flask(__name__)
 app.secret_key = "summarizeme-dev-key"
 app.config['MAX_CONTENT_LENGTH'] = 700 * 1024 * 1024  # 700 MB limit
 
-API_URL = os.environ.get("API_URL", "http://localhost")
+API_URL = os.environ.get("API_URL", "http://localhost").rstrip("/")
+# TODO(Cognito): Replace static env token with per-session ID tokens or access tokens from Cognito after login (Hosted UI or custom auth).
+# Optional Bearer token for API Gateway when COGNITO_USER_POOLS authorizer is enabled (set on EC2 when Cognito is wired).
+API_GATEWAY_AUTHORIZATION_TOKEN = os.environ.get("API_GATEWAY_AUTHORIZATION_TOKEN", "").strip()
 
 # AWS clients
 s3 = boto3.client("s3", region_name="us-east-1")
@@ -35,6 +37,7 @@ def presign():
     title = data.get("title", "Untitled Lecture")
     filename = data.get("filename", "recording.mp3")
     
+    # TODO(Cognito): Use the authenticated user's sub (or custom claim) as UserID instead of a demo constant.
     user_id = "demo-user-123"
     job_id = str(uuid.uuid4())
     s3_key = f"uploads/{job_id}/{filename}"
@@ -66,41 +69,73 @@ def presign():
         "userId": user_id
     })
 
+def _api_gateway_headers():
+    # TODO(Cognito): Use the logged-in user's JWT (refresh before call if expired) instead of a single global token.
+    headers = {"Content-Type": "application/json"}
+    if API_GATEWAY_AUTHORIZATION_TOKEN:
+        headers["Authorization"] = f"Bearer {API_GATEWAY_AUTHORIZATION_TOKEN}"
+    return headers
+
+
 @app.route("/start-processing", methods=["POST"])
 def start_processing():
     data = request.get_json()
-    
+
     table.update_item(
         Key={"UserID": data["userId"], "JobID": data["jobId"]},
         UpdateExpression="SET #s = :val",
         ExpressionAttributeNames={"#s": "Status"},
-        ExpressionAttributeValues={":val": "UPLOADED"}
+        ExpressionAttributeValues={":val": "UPLOADED"},
     )
-    
-    api_url = f"{API_URL}/process"
+
+    process_url = f"{API_URL}/process"
     payload = {
         "userId": data["userId"],
         "jobId": data["jobId"],
-        "s3Key": data["s3Key"]
+        "s3Key": data["s3Key"],
     }
-    
-    print(f"Calling API Gateway: {api_url}")
+
+    print(f"Calling API Gateway: {process_url}")
     print(f"Payload: {payload}")
-    
+
     try:
-        http_requests.post(f"{API_URL}/process", json={
-            "userId": data["userId"],
-            "jobId": data["jobId"],
-            "s3Key": data["s3Key"]
-        })
+        resp = http_requests.post(
+            process_url,
+            json=payload,
+            headers=_api_gateway_headers(),
+            timeout=60,
+        )
+        resp.raise_for_status()
+    except http_requests.HTTPError as e:
+        body = e.response.text if e.response is not None else ""
+        print(f"HTTP error calling /process: {e} body={body}")
+        return jsonify({"status": "error", "message": "Failed to start processing pipeline"}), 502
     except Exception as e:
         print(f"Error calling /process: {e}")
-    
+        return jsonify({"status": "error", "message": str(e)}), 502
+
     return jsonify({"status": "ok"})
+
+
+@app.route("/api/jobs/<user_id>/<job_id>", methods=["GET"])
+def api_job_proxy(user_id, job_id):
+    """Server-side proxy to API Gateway GET /jobs/{userId}/{jobId} (optional; same auth as start-processing)."""
+    # TODO(Cognito): Enforce that user_id matches the authenticated session (authorization) before proxying.
+    url = f"{API_URL}/jobs/{user_id}/{job_id}"
+    try:
+        resp = http_requests.get(url, headers=_api_gateway_headers(), timeout=30)
+        try:
+            data = resp.json()
+        except ValueError:
+            return jsonify({"message": "Invalid upstream response"}), 502
+        return jsonify(data), resp.status_code
+    except http_requests.RequestException as e:
+        return jsonify({"message": str(e)}), 502
 
 @app.route("/dashboard")
 def dashboard():
-    user_id = "demo-user-123"  # TODO: replace with Cognito user
+    # TODO(Cognito): Replace with Cognito user id (session) and align with presign / DynamoDB UserID.
+    user_id = "demo-user-123"
     
     response = table.query(
         KeyConditionExpression=boto3.dynamodb.conditions.Key("UserID").eq(user_id)

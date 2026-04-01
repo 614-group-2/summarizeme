@@ -3,6 +3,11 @@ output "api_gateway_invoke_url" {
   value       = "${aws_api_gateway_stage.api.invoke_url}${aws_api_gateway_resource.process.path}"
 }
 
+output "api_gateway_get_job_url_pattern" {
+  description = "Invoke URL for GET /jobs/{userId}/{jobId} (append path segments)"
+  value       = "${aws_api_gateway_stage.api.invoke_url}${aws_api_gateway_resource.jobs_job_id.path}"
+}
+
 output "api_gateway_id" {
   description = "REST API ID"
   value       = aws_api_gateway_rest_api.summarizeme.id

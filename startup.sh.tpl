@@ -5,6 +5,7 @@ export BUCKET_NAME="${bucket_name}"
 echo "TABLE_NAME=${table_name}" >> /etc/environment
 export TABLE_NAME="${table_name}"
 export API_URL="${api_url}"
+# TODO(Cognito): Export API_GATEWAY_AUTHORIZATION_TOKEN (or fetch from SSM/Secrets Manager) once Cognito login issues tokens for the Flask app.
 echo "DEBUG: API_URL is ${api_url}" >> /var/log/summarizeme-startup.log
 echo "DEBUG: BUCKET_NAME is ${bucket_name}" >> /var/log/summarizeme-startup.log
 echo "DEBUG: TABLE_NAME is ${table_name}" >> /var/log/summarizeme-startup.log

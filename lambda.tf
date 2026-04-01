@@ -124,6 +124,47 @@ data "archive_file" "lambda_completion_zip" {
   output_path = "${path.module}/lambda/handle_transcribe_completion.zip"
 }
 
+data "archive_file" "lambda_get_job_zip" {
+  type        = "zip"
+  source_file = "${path.module}/lambda/get_lecture_job.py"
+  output_path = "${path.module}/lambda/get_lecture_job.zip"
+}
+
+resource "aws_cloudwatch_log_group" "lambda_get_job_logs" {
+  name              = "/aws/lambda/summarizeme-get-lecture-job"
+  retention_in_days = 7
+
+  tags = {
+    Project = "SummarizeMe"
+    Env     = var.env
+  }
+}
+
+resource "aws_lambda_function" "get_lecture_job" {
+  filename         = data.archive_file.lambda_get_job_zip.output_path
+  function_name    = "summarizeme-get-lecture-job"
+  role             = aws_iam_role.lambda_role.arn
+  handler          = "get_lecture_job.handler"
+  source_code_hash = data.archive_file.lambda_get_job_zip.output_base64sha256
+  runtime          = "python3.12"
+  timeout          = 10
+  memory_size      = 128
+
+  environment {
+    variables = {
+      LECTURES_TABLE = aws_dynamodb_table.lectures.name
+    }
+  }
+
+  depends_on = [
+    aws_cloudwatch_log_group.lambda_get_job_logs
+  ]
+
+  tags = {
+    Project = "SummarizeMe"
+    Env     = var.env
+  }
+}
 
 # Lamda Function
 

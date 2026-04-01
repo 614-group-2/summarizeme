@@ -146,7 +146,7 @@ def dashboard():
     
     return render_template("dashboard.html", lectures=lectures)
 
-@app.route("/result/<job_id>")
+@app.route("/results/<job_id>")
 def results(job_id):
     user_id = "demo-user-123"
     

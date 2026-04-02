@@ -154,33 +154,45 @@ def generate_summary(transcript_text, topics):
     prompt = build_bedrock_prompt(transcript_text, topics)
 
     body = {
-        "inputText": prompt,
-        "textGenerationConfig": {
-            "maxTokenCount": 500,
-            "temperature": 0.3,
-            "topP": 0.9
+    "messages": [
+        {
+            "role": "user",
+            "content": [
+                {
+                    "text": prompt
+                }
+            ]
         }
+    ],
+    "inferenceConfig": {
+        "max_new_tokens": 500,
+        "temperature": 0.3,
+        "top_p": 0.9
     }
+}
 
     logger.info(f"Using Bedrock model: {BEDROCK_MODEL_ID}")
     logger.info(f"AWS region: {os.environ.get('AWS_REGION')}")
 
-    response = bedrock_runtime.invoke_model(
-        modelId=BEDROCK_MODEL_ID,
-        body=json.dumps(body),
-        contentType="application/json",
-        accept="application/json"
-    )
-
     response_body = json.loads(response["body"].read())
-    results = response_body.get("results", [])
 
-    if not results:
-        raise ValueError("Bedrock returned no summary results")
+    output = response_body.get("output", {})
+    message = output.get("message", {})
+    content = message.get("content", [])
 
-    summary_text = (results[0].get("outputText") or "").strip()
+    if not content:
+        raise ValueError("Nova returned no summary content")
+
+    summary_parts = []
+    for block in content:
+        text = block.get("text", "").strip()
+        if text:
+            summary_parts.append(text)
+
+    summary_text = "\n".join(summary_parts).strip()
+
     if not summary_text:
-        raise ValueError("Bedrock returned an empty summary")
+        raise ValueError("Nova returned an empty summary")
 
     return summary_text
 

@@ -150,16 +150,28 @@ def dashboard():
 def results(job_id):
     user_id = "demo-user-123"
     
-    response = table.get_item(
-        Key={"UserID": user_id, "JobID": job_id}
-    )
-    result = response.get("Item", {})
-    # TODO: Read transcript from S3
+    # Use Leon's API Gateway to get job data
+    try:
+        resp = http_requests.get(
+            f"{API_URL}/jobs/{user_id}/{job_id}",
+            headers=_api_gateway_headers(),
+            timeout=30
+        )
+        result = resp.json()
+    except Exception as e:
+        print(f"Error fetching job: {e}")
+        result = {}
+    
+    # Read transcript from S3
     transcript = ""
-    
-    # TODO: Read summary from S3
-    
-    # TODO: Get Polly audio URL
+    transcript_key = result.get("transcriptS3Key", "")
+    if transcript_key:
+        try:
+            obj = s3.get_object(Bucket=BUCKET_NAME, Key=transcript_key)
+            transcript_data = json.loads(obj["Body"].read().decode("utf-8"))
+            transcript = transcript_data.get("results", {}).get("transcripts", [{}])[0].get("transcript", "")
+        except Exception as e:
+            print(f"Error reading transcript: {e}")
     
     return render_template("result.html", result=result, transcript=transcript)
 

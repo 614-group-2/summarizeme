@@ -30,12 +30,22 @@ resource "aws_security_group" "allow_http" {
   }
 }
 
+resource "aws_eip" "app_ip" {
+  domain = "vpc"
+}
+
+resource "aws_eip_association" "app_ip_assoc" {
+  instance_id   = aws_instance.flask_server.id
+  allocation_id = aws_eip.app_ip.id
+}
+
 # EC2 instance resource definition
 resource "aws_instance" "flask_server" {
-  ami                  = data.aws_ami.amazonlinux.id # Use the AMI ID from the data source
-  instance_type        = var.instance_type           # Use the instance type from variables
-  key_name             = var.ec2_key_name            # Specify the SSH key pair name
-  iam_instance_profile = aws_iam_instance_profile.ec2_profile.name
+  ami                         = data.aws_ami.amazonlinux.id # Use the AMI ID from the data source
+  instance_type               = var.instance_type           # Use the instance type from variables
+  key_name                    = var.ec2_key_name            # Specify the SSH key pair name
+  iam_instance_profile        = aws_iam_instance_profile.ec2_profile.name
+  associate_public_ip_address = false
   user_data = templatefile("./startup.sh.tpl", {
     api_url              = aws_api_gateway_stage.api.invoke_url
     gh_token             = var.gh_token
@@ -44,7 +54,7 @@ resource "aws_instance" "flask_server" {
     cognito_domain       = aws_cognito_user_pool_domain.main.domain
     cognito_client_id    = aws_cognito_user_pool_client.client.id
     cognito_user_pool_id = aws_cognito_user_pool.main.id
-    ec2_ip               = aws_instance.flask_server.public_ip
+    ec2_ip               = aws_eip.app_ip.public_ip
   })
 
   vpc_security_group_ids = [aws_security_group.allow_http.id]

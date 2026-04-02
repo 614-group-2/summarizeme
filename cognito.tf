@@ -30,10 +30,10 @@ resource "aws_cognito_user_pool_client" "client" {
 
   generate_secret = false
   callback_urls = [
-    "http://${aws_instance.flask_server.public_ip}/callback"
+    "http://${aws_eip.app_ip.public_ip}/callback"
   ]
   logout_urls = [
-    "http://${aws_instance.flask_server.public_ip}/"
+    "http://${aws_eip.app_ip.public_ip}/"
   ]
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_flows_user_pool_client = true

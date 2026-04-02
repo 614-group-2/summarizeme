@@ -79,6 +79,27 @@ resource "aws_iam_role_policy" "lambda_app_policy" {
           aws_s3_bucket.app_storage.arn,
           "${aws_s3_bucket.app_storage.arn}/*"
         ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "comprehend:DetectKeyPhrases"
+        ]
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "bedrock:InvokeModel"
+        ]
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "polly:SynthesizeSpeech"
+        ]
+        Resource = "*"
       }
     ]
   })
@@ -211,14 +232,19 @@ resource "aws_lambda_function" "handle_transcribe_completion" {
   handler = "handle_transcribe_completion.handler"
   source_code_hash = data.archive_file.lambda_completion_zip.output_base64sha256
   runtime = "python3.12"
-  timeout = 30
-  memory_size = 128
+  timeout = 120
+  memory_size = 256
+
 
   environment {
     variables = {
       LECTURES_TABLE           = aws_dynamodb_table.lectures.name
       TRANSCRIPT_OUTPUT_BUCKET = aws_s3_bucket.app_storage.bucket
       TRANSCRIPT_OUTPUT_PREFIX = "transcripts/"
+      SUMMARY_OUTPUT_PREFIX    = "summaries/"
+      POLLY_OUTPUT_PREFIX      = "tts/"
+      BEDROCK_MODEL_ID         = "amazon.titan-text-lite-v1"
+      POLLY_VOICE_ID           = "Joanna"
     }
   }
 

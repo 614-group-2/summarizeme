@@ -14,9 +14,6 @@ app.secret_key = "summarizeme-dev-key"
 app.config['MAX_CONTENT_LENGTH'] = 700 * 1024 * 1024  # 700 MB limit
 
 API_URL = os.environ.get("API_URL", "http://localhost").rstrip("/")
-# TODO(Cognito): Replace static env token with per-session ID tokens or access tokens from Cognito after login (Hosted UI or custom auth).
-# Optional Bearer token for API Gateway when COGNITO_USER_POOLS authorizer is enabled (set on EC2 when Cognito is wired).
-API_GATEWAY_AUTHORIZATION_TOKEN = os.environ.get("API_GATEWAY_AUTHORIZATION_TOKEN", "").strip()
 
 # AWS clients
 s3 = boto3.client("s3", region_name="us-east-1")
@@ -29,11 +26,7 @@ table = dynamodb.Table(TABLE_NAME)
 
 @app.route("/")
 def home():
-    # TODO: figure out how to check this
-    if not logged_in:
-        return redirect("/login")
-    else:
-        return redirect("/dashboard")
+    return redirect("/login")
 
 @app.route("/login")
 def login():
@@ -49,15 +42,15 @@ def login():
 
 @app.route("/callback")
 def callback():
-    TOKEN_URL = f"{COGNITO_DOMAIN}/oauth2/token"
+    TOKEN_URL = f"{cognito_utils.COGNITO_DOMAIN}/oauth2/token"
     
     code = request.args.get("code")
 
     data = {
         "grant_type": "authorization_code",
-        "client_id": CLIENT_ID,
+        "client_id": cognito_utils.CLIENT_ID,
         "code": code,
-        "redirect_uri": REDIRECT_URI,
+        "redirect_uri": cognito_utils.REDIRECT_URI,
     }
 
     headers = {
@@ -84,9 +77,16 @@ def presign():
     data = request.get_json()
     title = data.get("title", "Untitled Lecture")
     filename = data.get("filename", "recording.mp3")
-    
-    # TODO(Cognito): Use the authenticated user's sub (or custom claim) as UserID instead of a demo constant.
-    user_id = "demo-user-123"
+ 
+    try:
+        token = request.cookies.get("id_token")
+        if not token:
+            raise Exception()
+        decoded = cognito_utils.verify_token(token)
+    except:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    user_id = decoded["sub"]
     job_id = str(uuid.uuid4())
     s3_key = f"uploads/{job_id}/{filename}"
     
@@ -118,10 +118,10 @@ def presign():
     })
 
 def _api_gateway_headers():
-    # TODO(Cognito): Use the logged-in user's JWT (refresh before call if expired) instead of a single global token.
     headers = {"Content-Type": "application/json"}
-    if API_GATEWAY_AUTHORIZATION_TOKEN:
-        headers["Authorization"] = f"Bearer {API_GATEWAY_AUTHORIZATION_TOKEN}"
+    if cognito_utils.is_logged_in():
+        token = request.cookies.get("id_token")
+        headers["Authorization"] = f"Bearer {token}"
     return headers
 
 
@@ -168,7 +168,14 @@ def start_processing():
 @app.route("/api/jobs/<user_id>/<job_id>", methods=["GET"])
 def api_job_proxy(user_id, job_id):
     """Server-side proxy to API Gateway GET /jobs/{userId}/{jobId} (optional; same auth as start-processing)."""
-    # TODO(Cognito): Enforce that user_id matches the authenticated session (authorization) before proxying.
+    token = request.cookies.get("id_token")
+    try:
+        decoded = cognito_utils.verify_token(token)
+        if decoded["sub"] != user_id:
+            raise Exception()
+    except:
+        return jsonify({"message": "Unauthorized"}), 401 
+
     url = f"{API_URL}/jobs/{user_id}/{job_id}"
     try:
         resp = http_requests.get(url, headers=_api_gateway_headers(), timeout=30)
@@ -182,8 +189,13 @@ def api_job_proxy(user_id, job_id):
 
 @app.route("/dashboard")
 def dashboard():
-    # TODO(Cognito): Replace with Cognito user id (session) and align with presign / DynamoDB UserID.
-    user_id = "demo-user-123"
+    token = request.cookies.get("id_token")
+    try:
+        decoded = cognito_utils.verify_token(token)
+    except:
+        return redirect("/login")
+
+    user_id = decoded["sub"]
     
     response = table.query(
         KeyConditionExpression=boto3.dynamodb.conditions.Key("UserID").eq(user_id)
@@ -194,7 +206,13 @@ def dashboard():
 
 @app.route("/results/<job_id>")
 def results(job_id):
-    user_id = "demo-user-123"
+    token = request.cookies.get("id_token")
+    try:
+        decoded = cognito_utils.verify_token(token)
+    except:
+        return redirect("/login")
+
+    user_id = decoded["sub"]
     
     # Use Leon's API Gateway to get job data
     try:

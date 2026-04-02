@@ -1,7 +1,7 @@
 resource "aws_cognito_user_pool" "main" {
-  name = "my-app-user-pool"
+  name = "summarizeme-user-pool"
 
-  username_attributes = ["email"]
+  username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
 
   password_policy {
@@ -24,18 +24,26 @@ resource "aws_cognito_user_pool" "main" {
   }
 }
 
-resource "aws_cognito_user_pool_client" "web_client" {
-  name         = "web-client"
+resource "aws_cognito_user_pool_client" "client" {
+  name         = "client"
   user_pool_id = aws_cognito_user_pool.main.id
 
-  generate_secret = false  
+  generate_secret = false
+  callback_urls = [
+    "http://${aws_instance.flask_server.public_ip}/callback"
+  ]
+  logout_urls = [
+    "http://${aws_instance.flask_server.public_ip}/"
+  ]
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_scopes                 = ["openid", "email", "profile"]
 
   explicit_auth_flows = [
     "ALLOW_USER_PASSWORD_AUTH",
     "ALLOW_REFRESH_TOKEN_AUTH",
     "ALLOW_USER_SRP_AUTH"
   ]
-
   prevent_user_existence_errors = "ENABLED"
 }
 
@@ -54,6 +62,6 @@ resource "aws_cognito_user_group" "user" {
 }
 
 resource "aws_cognito_user_pool_domain" "main" {
-  domain       = "summarizeme-${random_id.app_bucket_suffix.hex}"  # use bucket suffix for uniqueness
+  domain       = "summarizeme-${random_id.app_bucket_suffix.hex}" # use bucket suffix for uniqueness
   user_pool_id = aws_cognito_user_pool.main.id
 }

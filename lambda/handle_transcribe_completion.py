@@ -29,7 +29,7 @@ TRANSCRIPT_PREFIX = os.environ.get("TRANSCRIPT_OUTPUT_PREFIX", "transcripts/")
 
 SUMMARY_PREFIX = os.environ.get("SUMMARY_OUTPUT_PREFIX", "summaries/")
 POLLY_PREFIX = os.environ.get("POLLY_OUTPUT_PREFIX", "tts/")
-BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "amazon.nova-mirco-v1:0")
+BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "amazon.nova-micro-v1:0")
 POLLY_VOICE_ID = os.environ.get("POLLY_VOICE_ID", "Joanna")
 
 table = dynamodb.Table(TABLE_NAME)

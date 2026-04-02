@@ -14,7 +14,11 @@ logger.setLevel(logging.INFO)
 dynamodb = boto3.resource("dynamodb")
 s3 = boto3.client("s3")
 comprehend = boto3.client("comprehend")
-bedrock_runtime = boto3.client("bedrock-runtime")
+
+bedrock_runtime = boto3.client(
+    "bedrock-runtime",
+    region_name=os.environ.get("AWS_REGION")
+)
 polly = boto3.client("polly")
 
 
@@ -157,6 +161,9 @@ def generate_summary(transcript_text, topics):
             "topP": 0.9
         }
     }
+
+    logger.info(f"Using Bedrock model: {BEDROCK_MODEL_ID}")
+    logger.info(f"AWS region: {os.environ.get('AWS_REGION')}")
 
     response = bedrock_runtime.invoke_model(
         modelId=BEDROCK_MODEL_ID,

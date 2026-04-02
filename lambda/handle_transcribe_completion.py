@@ -174,6 +174,13 @@ def generate_summary(transcript_text, topics):
     logger.info(f"Using Bedrock model: {BEDROCK_MODEL_ID}")
     logger.info(f"AWS region: {os.environ.get('AWS_REGION')}")
 
+    response = bedrock_runtime.invoke_model(
+        modelId=BEDROCK_MODEL_ID,
+        body=json.dumps(body),
+        contentType="application/json",
+        accept="application/json"
+    )
+
     response_body = json.loads(response["body"].read())
 
     output = response_body.get("output", {})

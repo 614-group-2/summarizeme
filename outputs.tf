@@ -17,3 +17,11 @@ output "ec2_public_ip" {
   value = aws_instance.flask_server.public_ip
 }
 
+output "user_pool_id" {
+  value = aws_cognito_user_pool.main.id
+}
+
+output "client_id" {
+  value = aws_cognito_user_pool_client.web_client.id
+}
+

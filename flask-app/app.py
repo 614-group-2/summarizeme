@@ -1,11 +1,13 @@
-from flask import Flask, render_template, request, redirect, flash, jsonify
+from flask import Flask, render_template, request, redirect, flash, jsonify, make_response
 import boto3
+import urllib.parse
 import uuid
 import os
 import requests as http_requests
 from datetime import datetime
 from boto3.dynamodb.conditions import Key
 import json
+import cognito_utils
 
 app = Flask(__name__)
 app.secret_key = "summarizeme-dev-key"
@@ -27,7 +29,51 @@ table = dynamodb.Table(TABLE_NAME)
 
 @app.route("/")
 def home():
-    return redirect("/dashboard")
+    # TODO: figure out how to check this
+    if not logged_in:
+        return redirect("/login")
+    else:
+        return redirect("/dashboard")
+
+@app.route("/login")
+def login():
+    params = {
+        "client_id": cognito_utils.CLIENT_ID,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "redirect_uri": cognito_utils.REDIRECT_URI,
+    }
+
+    login_url = f"{cognito_utils.COGNITO_DOMAIN}/login?{urllib.parse.urlencode(params)}"
+    return redirect(login_url)
+
+@app.route("/callback")
+def callback():
+    TOKEN_URL = f"{COGNITO_DOMAIN}/oauth2/token"
+    
+    code = request.args.get("code")
+
+    data = {
+        "grant_type": "authorization_code",
+        "client_id": CLIENT_ID,
+        "code": code,
+        "redirect_uri": REDIRECT_URI,
+    }
+
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded"
+    }
+
+    response = http_requests.post(TOKEN_URL, data=data, headers=headers)
+    tokens = response.json()
+
+    response = make_response(redirect("/dashboard"))
+
+    # set the cookie so we can get our token later, then redirect to dashboard
+    response.set_cookie( "id_token", tokens["id_token"], httponly=True, secure=True, samesite="Lax")
+    
+    return response
+
 
 @app.route("/upload", methods=["GET", "POST"])
 def upload():

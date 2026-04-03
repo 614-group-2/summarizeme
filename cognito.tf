@@ -29,15 +29,6 @@ resource "aws_cognito_user_pool_client" "client" {
   user_pool_id = aws_cognito_user_pool.main.id
 
   generate_secret = false
-  callback_urls = [
-    "http://${aws_eip.app_ip.public_ip}/callback"
-  ]
-  logout_urls = [
-    "http://${aws_eip.app_ip.public_ip}/"
-  ]
-  allowed_oauth_flows                  = ["code"]
-  allowed_oauth_flows_user_pool_client = true
-  allowed_oauth_scopes                 = ["openid", "email", "profile"]
 
   explicit_auth_flows = [
     "ALLOW_USER_PASSWORD_AUTH",

@@ -30,15 +30,6 @@ resource "aws_security_group" "allow_http" {
   }
 }
 
-resource "aws_eip" "app_ip" {
-  domain = "vpc"
-}
-
-resource "aws_eip_association" "app_ip_assoc" {
-  instance_id   = aws_instance.flask_server.id
-  allocation_id = aws_eip.app_ip.id
-}
-
 # EC2 instance resource definition
 resource "aws_instance" "flask_server" {
   ami                         = data.aws_ami.amazonlinux.id # Use the AMI ID from the data source
@@ -54,7 +45,6 @@ resource "aws_instance" "flask_server" {
     cognito_domain       = aws_cognito_user_pool_domain.main.domain
     cognito_client_id    = aws_cognito_user_pool_client.client.id
     cognito_user_pool_id = aws_cognito_user_pool.main.id
-    ec2_ip               = aws_eip.app_ip.public_ip
   })
 
   vpc_security_group_ids = [aws_security_group.allow_http.id]
@@ -94,6 +84,17 @@ resource "aws_iam_role_policy" "ec2_app_policy" {
         Resource = "${aws_s3_bucket.app_storage.arn}/*"
       },
       {
+        Effect = "Allow"
+        Action = [
+          "cognito-idp:SignUp",
+          "cognito-idp:ConfirmSignUp",
+          "cognito-idp:InitiateAuth",
+          "cognito-idp:RespondToAuthChallenge",
+
+        ]
+        Resource = "*"
+      },
+      {
         Effect   = "Allow"
         Action   = ["dynamodb:PutItem", "dynamodb:Query", "dynamodb:GetItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.lectures.arn
@@ -106,3 +107,4 @@ resource "aws_iam_instance_profile" "ec2_profile" {
   name = "summarizeme-ec2-profile"
   role = aws_iam_role.ec2_role.name
 }
+

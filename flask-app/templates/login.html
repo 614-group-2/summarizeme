@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SummarizeMe — Sign In</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+
+</head>
+<body>
+
+<div class="wrapper">
+
+    <!-- Logo -->
+    <div class="logo">
+        <div class="logo-title">SummarizeMe</div>
+        <div class="logo-sub">AI-powered lecture summaries &amp; notes</div>
+    </div>
+
+    <!-- Card -->
+    <div class="card">
+        <div class="card-title">Sign in to your account</div>
+
+        <!-- Error message — Flask passes error="..." when login fails -->
+        {% if error %}
+        <div class="error-banner">{{ error }}</div>
+        {% endif %}
+
+        <!--
+            POST /login
+            app.py reads: request.form.get("email") and request.form.get("password")
+            Cognito uses email as the username (username_attributes = ["email"] in cognito.tf)
+        -->
+        <form method="POST" action="/login">
+
+            <div class="field">
+                <label for="email">Email</label>
+                <input
+                    id="email"
+                    type="email"
+                    name="email"
+                    placeholder="student@rit.edu"
+                    autocomplete="email"
+                    required
+                >
+            </div>
+
+            <div class="field">
+                <label for="password">Password</label>
+                <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    placeholder="••••••••"
+                    autocomplete="current-password"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="btn-primary">Sign In</button>
+        </form>
+
+        <div class="card-footer">
+            No account? <a href="/signup">Create one</a>
+        </div>
+    </div>
+
+    <div class="secure-note">Secured by Amazon Cognito</div>
+</div>
+
+</body>
+</html>

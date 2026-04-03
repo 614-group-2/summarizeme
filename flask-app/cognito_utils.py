@@ -1,6 +1,6 @@
 import os
 import requests
-from jose import jwt
+from jose import jwt, exceptions
 from flask import request
 
 COGNITO_DOMAIN = os.environ.get("COGNITO_DOMAIN","")
@@ -8,10 +8,6 @@ COGNITO_DOMAIN = f"https://{COGNITO_DOMAIN}.auth.us-east-1.amazoncognito.com"
 
 CLIENT_ID = os.environ.get("COGNITO_CLIENT_ID","")
 USER_POOL_ID = os.environ.get("COGNITO_USER_POOL_ID","")
-
-# route cognito will come back to.
-EC2_IP = os.environ.get("EC2_IP","")
-REDIRECT_URI = f"http://{EC2_IP}/callback"
 
 # grab public keys from AWS for cognito token verification once on startup
 JWKS_URL = f"https://cognito-idp.us-east-1.amazonaws.com/{USER_POOL_ID}/.well-known/jwks.json"

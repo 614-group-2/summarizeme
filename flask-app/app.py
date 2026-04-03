@@ -6,6 +6,7 @@ import os
 import requests as http_requests
 from datetime import datetime
 from boto3.dynamodb.conditions import Key
+
 import json
 import cognito_utils
 
@@ -18,6 +19,7 @@ API_URL = os.environ.get("API_URL", "http://localhost").rstrip("/")
 # AWS clients
 s3 = boto3.client("s3", region_name="us-east-1")
 dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
+cognito = boto3.client("cognito-idp", region_name="us-east-1")
 
 # These will need to be set via environment variables on EC2
 BUCKET_NAME = os.environ.get("BUCKET_NAME", "")
@@ -26,46 +28,102 @@ table = dynamodb.Table(TABLE_NAME)
 
 @app.route("/")
 def home():
-    return redirect("/login")
+    return redirect("/dashboard" if cognito_utils.is_logged_in() else "/login")
 
-@app.route("/login")
+@app.route("/login", methods=["GET", "POST"])
 def login():
-    params = {
-        "client_id": cognito_utils.CLIENT_ID,
-        "response_type": "code",
-        "scope": "openid email profile",
-        "redirect_uri": cognito_utils.REDIRECT_URI,
-    }
+    if request.method == "GET":
+        return render_template("login.html")
 
-    login_url = f"{cognito_utils.COGNITO_DOMAIN}/login?{urllib.parse.urlencode(params)}"
-    return redirect(login_url)
+    username = request.form.get("email")
+    password = request.form.get("password")
 
-@app.route("/callback")
-def callback():
-    TOKEN_URL = f"{cognito_utils.COGNITO_DOMAIN}/oauth2/token"
-    
-    code = request.args.get("code")
+    try:
+        response = cognito.initiate_auth(
+            ClientId=cognito_utils.CLIENT_ID,
+            AuthFlow="USER_PASSWORD_AUTH",
+            AuthParameters={
+                "USERNAME": username,
+                "PASSWORD": password
+            }
+        )
 
-    data = {
-        "grant_type": "authorization_code",
-        "client_id": cognito_utils.CLIENT_ID,
-        "code": code,
-        "redirect_uri": cognito_utils.REDIRECT_URI,
-    }
+        auth_result = response["AuthenticationResult"]
 
-    headers = {
-        "Content-Type": "application/x-www-form-urlencoded"
-    }
+        id_token = auth_result["IdToken"]
+        access_token = auth_result["AccessToken"]
 
-    response = http_requests.post(TOKEN_URL, data=data, headers=headers)
-    tokens = response.json()
+        # Create response and set cookies
+        resp = make_response(redirect("/dashboard"))
 
-    response = make_response(redirect("/dashboard"))
+        resp.set_cookie(
+            "id_token",
+            id_token,
+            httponly=True,
+            secure=False,
+            samesite="Lax"
+        )
 
-    # set the cookie so we can get our token later, then redirect to dashboard
-    response.set_cookie( "id_token", tokens["id_token"], httponly=True, secure=True, samesite="Lax")
-    
-    return response
+        resp.set_cookie(
+            "access_token",
+            access_token,
+            httponly=True,
+            secure=False,
+            samesite="Lax"
+        )
+
+        return resp
+
+    except cognito.exceptions.NotAuthorizedException:
+        return render_template("login.html", error="Invalid email or password")
+
+    except cognito.exceptions.UserNotFoundException:
+        return render_template("login.html", error="No account found with that email")
+
+    except Exception as e:
+        print("Login error:", e)
+        return render_template("login.html", error="Login failed, please try again")
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+    if request.method == "GET":
+        return render_template("signup.html")
+
+    email = request.form.get("email")
+    password = request.form.get("password")
+    confirm  = request.form.get("confirm_password")
+
+    if password != confirm:
+        return render_template("signup.html", error="Passwords do not match")
+
+    try:
+        # Create user
+        response = cognito.sign_up(
+            ClientId=cognito_utils.CLIENT_ID,
+            Username=email,
+            Password=password,
+            UserAttributes=[
+                {
+                    "Name": "email",
+                    "Value": email
+                }
+            ]
+        )
+
+        # auto confirm user to skip needing email verification for now
+        cognito.admin_confirm_sign_up(
+            UserPoolId=cognito_utils.USER_POOL_ID,
+            Username=email
+        )
+
+        return redirect("/login")
+
+    except cognito.exceptions.UsernameExistsException:
+        return render_template("signup.html", error="An account with this email already exists")
+
+    except Exception as e:
+        print("Signup error:", e)
+        return render_template("signup.html", error="Signup failed, please try again")
 
 
 @app.route("/upload", methods=["GET", "POST"])
@@ -120,7 +178,7 @@ def presign():
 def _api_gateway_headers():
     headers = {"Content-Type": "application/json"}
     if cognito_utils.is_logged_in():
-        token = request.cookies.get("id_token")
+        token = request.cookies.get("access_token")
         headers["Authorization"] = f"Bearer {token}"
     return headers
 

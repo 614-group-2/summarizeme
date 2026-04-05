@@ -90,7 +90,7 @@ resource "aws_iam_role_policy" "ec2_app_policy" {
           "cognito-idp:ConfirmSignUp",
           "cognito-idp:InitiateAuth",
           "cognito-idp:RespondToAuthChallenge",
-
+          "cognito-idp:AdminConfirmSignUp"
         ]
         Resource = "*"
       },

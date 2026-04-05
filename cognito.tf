@@ -2,7 +2,7 @@ resource "aws_cognito_user_pool" "main" {
   name = "summarizeme-user-pool"
 
   username_attributes      = ["email"]
-  auto_verified_attributes = ["email"]
+  auto_verified_attributes = []
 
   password_policy {
     minimum_length    = 8

@@ -115,7 +115,6 @@ def signup():
             UserPoolId=cognito_utils.USER_POOL_ID,
             Username=email
         )
-
         return redirect("/login")
 
     except cognito.exceptions.UsernameExistsException:
@@ -178,8 +177,8 @@ def presign():
 def _api_gateway_headers():
     headers = {"Content-Type": "application/json"}
     if cognito_utils.is_logged_in():
-        token = request.cookies.get("access_token")
-        headers["Authorization"] = f"Bearer {token}"
+        token = request.cookies.get("id_token")
+        headers["Authorization"] = f"{token}"
     return headers
 
 

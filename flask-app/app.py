@@ -149,19 +149,61 @@ def dashboard():
 @app.route("/results/<job_id>")
 def results(job_id):
     user_id = "demo-user-123"
-    
+
     response = table.get_item(
         Key={"UserID": user_id, "JobID": job_id}
     )
     result = response.get("Item", {})
-    # TODO: Read transcript from S3
+
+    # Load transcript text from the Transcribe JSON artifact if present.
     transcript = ""
-    
-    # TODO: Read summary from S3
-    
-    # TODO: Get Polly audio URL
-    
-    return render_template("result.html", result=result, transcript=transcript)
+    transcript_bucket = result.get("transcriptS3Bucket", BUCKET_NAME)
+    transcript_key = result.get("transcriptS3Key")
+    if transcript_key:
+        transcript = _load_transcript_from_s3(transcript_bucket, transcript_key)
+
+    # Generate a temporary URL for the Polly MP3 if it exists.
+    polly_audio_url = ""
+    polly_audio_key = result.get("pollyAudioKey")
+    if polly_audio_key:
+        polly_audio_url = _build_presigned_get_url(BUCKET_NAME, polly_audio_key)
+
+    return render_template(
+        "result.html",
+        result=result,
+        transcript=transcript,
+        polly_audio_url=polly_audio_url
+    )
+
+def _load_transcript_from_s3(bucket, key):
+    """
+    Read the Transcribe JSON artifact from S3 and extract transcript text.
+    If anything goes wrong, return an empty string so the page still loads.
+    """
+    try:
+        obj = s3.get_object(Bucket=bucket, Key=key)
+        data = json.loads(obj["Body"].read())
+        transcripts = data.get("results", {}).get("transcripts", [])
+        if transcripts:
+            return transcripts[0].get("transcript", "")
+    except Exception as e:
+        print(f"Failed to load transcript from S3: {e}")
+
+    return ""
+
+def _build_presigned_get_url(bucket, key, expires_in=3600):
+    """
+    Generate a temporary S3 URL for the Polly MP3.
+    """
+    try:
+        return s3.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": bucket, "Key": key},
+            ExpiresIn=expires_in
+        )
+    except Exception as e:
+        print(f"Failed to generate presigned URL: {e}")
+        return ""
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=80, debug=True)

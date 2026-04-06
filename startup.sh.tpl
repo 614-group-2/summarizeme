@@ -17,7 +17,7 @@ echo y | sudo yum install git
 echo ${gh_token}
 
 # clone repo and cd to flask
-git clone --branch feature/ai-services-testing --single-branch https://x-access-token:${{ github.token }}@github.com/614-group-2/summarizeme.git summarizeme
+git clone --branch feature/ai-services-testing --single-branch https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.git summarizeme
 
 cd summarizeme
 

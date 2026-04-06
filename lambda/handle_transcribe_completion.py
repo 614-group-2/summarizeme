@@ -97,122 +97,19 @@ COMPREHEND_CHUNK_SIZE = 18000
 # Overlap between chunks so phrases near boundaries are not lost.
 COMPREHEND_CHUNK_OVERLAP = 2000
 
-# Generic phrases that often appear in lectures but are weak as final UI topics.
-GENERIC_TOPIC_STOPLIST = {
-    "text",
-    "code",
-    "people",
-    "person",
-    "class",
-    "course",
-    "lecture",
-    "lectures",
-    "question",
-    "questions",
-    "term",
-    "terms",
-    "difference",
-    "differences",
-    "summary",
-    "summaries",
-    "topic",
-    "topics",
-    "key topic",
-    "key topics",
-    "recording",
-    "student",
-    "students",
-    "teacher",
-    "teachers",
-    "instructor",
-    "professor",
-    "week",
-    "semester",
-    "today",
-    "thing",
-    "things",
-    "part",
-    "parts",
-    "kind",
-    "kinds",
-    "example",
-    "examples",
-    "idea",
-    "ideas",
-    "information",
-    "details",
-    "material",
-    "content",
-    "chapter",
-    "chapters",
-    "book",
-    "books",
-    "reading",
-    "readings",
-    "assignment",
-    "assignments",
-    "exam",
-    "exams",
-    "midterm",
-    "final",
-    "review",
-    "practice",
-    "website",
-    "audio",
-    "video",
-    "transcript",
-    "note",
-    "notes",
-}
+# Keep a concise number of final topics for the UI.
+MAX_FINAL_TOPICS = 20
 
-# Very broad generic words that usually do not make good single-word topics.
-GENERIC_SINGLE_WORDS = {
-    "text",
-    "code",
-    "people",
-    "class",
-    "course",
-    "lecture",
-    "question",
-    "questions",
-    "term",
-    "terms",
-    "difference",
-    "differences",
-    "summary",
-    "summaries",
-    "topic",
-    "topics",
-    "recording",
-    "student",
-    "students",
-    "teacher",
-    "teachers",
-    "instructor",
-    "professor",
-    "week",
-    "semester",
-    "today",
-    "thing",
-    "things",
-    "part",
-    "parts",
-    "kind",
-    "kinds",
-    "example",
-    "examples",
-    "idea",
-    "ideas",
-    "information",
-    "details",
-    "material",
-    "content",
-}
+
 
 def normalize_topic_phrase(text):
     """
-    Normalize spacing and punctuation only.
-    No domain-specific rewriting.
+    Light normalization only:
+    - collapse repeated whitespace
+    - trim punctuation/spaces
+    - remove leading articles
+
+    Important: this does NOT do domain-specific rewriting or filtering.
     """
     if not text:
         return ""
@@ -223,81 +120,15 @@ def normalize_topic_phrase(text):
     if not cleaned:
         return ""
 
-    # remove leading articles
-    lowered = cleaned.lower()
-    lowered = re.sub(r"^(a|an|the)\s+", "", lowered).strip()
+    cleaned = re.sub(r"^(a|an|the)\s+", "", cleaned, flags=re.IGNORECASE).strip()
 
-    # return original casing but cleaned
-    return lowered
-
-
-def is_low_value_topic(text):
-    """
-    Filter out weak/generic phrases before they become final UI topics.
-    """
-    if not text:
-        return True
-
-    lowered = text.lower()
-
-    if lowered in GENERIC_TOPIC_STOPLIST:
-        return True
-
-    if len(lowered) <= 2:
-        return True
-
-    if not re.search(r"[a-zA-Z]", lowered):
-        return True
-
-    if len(text) > 60:
-        return True
-
-    words = lowered.split()
-
-    # Reject weak single-word generic phrases.
-    if len(words) == 1 and lowered in GENERIC_SINGLE_WORDS:
-        return True
-
-    return False
-
-
-def dedupe_topics(topics):
-    """
-    Remove exact duplicates and simple overlaps while preserving order.
-    Prefer longer, more specific phrases over shorter ones.
-    """
-    final_topics = []
-
-    for topic in topics:
-        lowered = topic.lower()
-
-        # Exact duplicate
-        if any(existing.lower() == lowered for existing in final_topics):
-            continue
-
-        # Skip if already covered by a more specific existing topic
-        if any(lowered in existing.lower() and lowered != existing.lower() for existing in final_topics):
-            continue
-
-        # Replace an existing shorter topic if this one is more specific
-        replaced = False
-        for i, existing in enumerate(final_topics):
-            existing_lower = existing.lower()
-            if existing_lower in lowered and existing_lower != lowered:
-                final_topics[i] = topic
-                replaced = True
-                break
-
-        if not replaced:
-            final_topics.append(topic)
-
-    return final_topics
+    return cleaned
 
 
 def chunk_text_for_comprehend(text, chunk_size=COMPREHEND_CHUNK_SIZE, overlap=COMPREHEND_CHUNK_OVERLAP):
     """
     Split a long transcript into overlapping chunks so Comprehend can analyze
-    the whole lecture instead of just the first part.
+    the full lecture rather than only the beginning.
     """
     cleaned = re.sub(r"\s+", " ", text).strip()
     if not cleaned:
@@ -310,7 +141,7 @@ def chunk_text_for_comprehend(text, chunk_size=COMPREHEND_CHUNK_SIZE, overlap=CO
     while start < text_length:
         end = min(start + chunk_size, text_length)
 
-        # Try not to cut off in the middle of a word/sentence if possible.
+        # Prefer to stop at a space if possible so we do not split words awkwardly.
         if end < text_length:
             last_space = cleaned.rfind(" ", start, end)
             if last_space > start + (chunk_size // 2):
@@ -330,13 +161,19 @@ def chunk_text_for_comprehend(text, chunk_size=COMPREHEND_CHUNK_SIZE, overlap=CO
 
 def extract_topics(transcript_text):
     """
-    Detect key topics by running Comprehend across the transcript in chunks,
-    then aggregating phrases by:
-    - how often they appear across chunks
-    - average Comprehend confidence score
+    Detect important phrases using Comprehend only.
 
-    This improves topic selection for long lectures and reduces bias toward
-    only the first part of the transcript.
+    Strategy:
+    - split the transcript into chunks
+    - run DetectKeyPhrases on each chunk
+    - aggregate phrases by normalized text
+    - rank phrases by:
+        * number of chunks they appear in
+        * average Comprehend score
+        * max Comprehend score
+
+    This keeps the logic fully Comprehend-based and does not use
+    semantic filtering or Bedrock topic generation.
     """
     logger.info("Running chunked Comprehend key phrase extraction")
 
@@ -344,17 +181,16 @@ def extract_topics(transcript_text):
 
     if not chunks:
         logger.warning("Transcript was empty after chunking")
-        return ["Main lecture concepts"]
+        return []
 
     logger.info("Transcript split into %d chunks for Comprehend", len(chunks))
 
-    # Store aggregated stats by normalized topic phrase.
+    # Aggregate phrase stats across chunks
     topic_stats = defaultdict(lambda: {
-        "count": 0,
+        "text": "",
+        "chunk_count": 0,
         "score_total": 0.0,
         "max_score": 0.0,
-        "word_count": 0,
-        "display_text": "",
     })
 
     for chunk_index, chunk in enumerate(chunks):
@@ -367,7 +203,7 @@ def extract_topics(transcript_text):
 
         phrases = response.get("KeyPhrases", [])
 
-        # Prevent duplicate counting of the same phrase multiple times in one chunk.
+        # Count each normalized phrase only once per chunk
         chunk_seen = set()
 
         for phrase in phrases:
@@ -375,71 +211,53 @@ def extract_topics(transcript_text):
             score = float(phrase.get("Score", 0.0))
 
             normalized = normalize_topic_phrase(raw_text)
-            lowered = normalized.lower()
-
             if not normalized:
                 continue
 
-            if is_low_value_topic(normalized):
+            normalized_key = normalized.lower()
+
+            if normalized_key in chunk_seen:
                 continue
 
-            # Only count a normalized phrase once per chunk.
-            if lowered in chunk_seen:
-                continue
+            chunk_seen.add(normalized_key)
 
-            chunk_seen.add(lowered)
-
-            stats = topic_stats[lowered]
-            stats["count"] += 1
+            stats = topic_stats[normalized_key]
+            stats["text"] = normalized
+            stats["chunk_count"] += 1
             stats["score_total"] += score
             stats["max_score"] = max(stats["max_score"], score)
-            stats["word_count"] = len(normalized.split())
-            stats["display_text"] = normalized
 
     if not topic_stats:
-        logger.warning("Comprehend produced no usable topics after filtering")
-        return ["Main lecture concepts"]
+        logger.warning("Comprehend produced no topics")
+        return []
 
     ranked_topics = []
 
     for _, stats in topic_stats.items():
-        average_score = stats["score_total"] / stats["count"]
+        average_score = stats["score_total"] / stats["chunk_count"]
 
-        # Ranking logic:
-        # - phrases found in multiple chunks rank higher
-        # - higher Comprehend confidence helps
-        # - multi-word phrases get a small boost because they are often more conceptual
-        final_rank = (
-            stats["count"] * 3.0 +
+        # Rank recurring phrases above one-off phrases.
+        # Comprehend score remains important, but chunk frequency matters more.
+        rank = (
+            stats["chunk_count"] * 3.0 +
             average_score * 2.0 +
-            min(stats["word_count"], 4) * 0.25
+            stats["max_score"] * 0.5
         )
 
         ranked_topics.append({
-            "text": stats["display_text"],
-            "count": stats["count"],
+            "text": stats["text"],
+            "chunk_count": stats["chunk_count"],
             "average_score": average_score,
             "max_score": stats["max_score"],
-            "rank": final_rank,
+            "rank": rank,
         })
 
-    # Rank highest first.
-    ranked_topics.sort(key=lambda x: x["rank"], reverse=True)
+    ranked_topics.sort(key=lambda item: item["rank"], reverse=True)
 
-    cleaned_topics = [item["text"] for item in ranked_topics]
+    final_topics = [item["text"] for item in ranked_topics[:MAX_FINAL_TOPICS]]
 
-    # Final dedupe pass to remove overlaps like:
-    # "psychology" vs "developmental psychology"
-    cleaned_topics = dedupe_topics(cleaned_topics)
-
-    # Keep the list concise for the UI.
-    cleaned_topics = cleaned_topics[:10]
-
-    if not cleaned_topics:
-        cleaned_topics = ["Main lecture concepts"]
-
-    logger.info("Final ranked topics: %s", cleaned_topics)
-    return cleaned_topics
+    logger.info("Final ranked topics: %s", final_topics)
+    return final_topics
 
 
 def build_bedrock_prompt(transcript_text, topics):

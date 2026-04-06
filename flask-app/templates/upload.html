@@ -131,6 +131,13 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ title: title, filename: file.name })
                 });
+                if (!presignRes.ok) {
+                    if (presignRes.status === 401){ 
+                        window.location.href = "/login";
+                        return;
+                    }
+                    throw new Error(`Presign failed: ${presignRes.status}`);
+                }
                 const presignData = await presignRes.json();
 
                 statusText.textContent = "Uploading file directly to S3...";

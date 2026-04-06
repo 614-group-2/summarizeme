@@ -3,6 +3,9 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from collections import defaultdict
+import re
+
 import boto3
 from botocore.exceptions import ClientError
 
@@ -83,44 +86,178 @@ def load_transcript_text(bucket, key):
     return transcript_text
 
 
-def extract_topics(transcript_text):
+# -------------------------------------------------------------------
+# Topic extraction cleanup rules
+# -------------------------------------------------------------------
+
+# How much transcript text to send to Comprehend per chunk.
+# Smaller chunks help avoid over-weighting only the beginning of the lecture.
+COMPREHEND_CHUNK_SIZE = 18000
+
+# Overlap between chunks so phrases near boundaries are not lost.
+COMPREHEND_CHUNK_OVERLAP = 2000
+
+# Keep a concise number of final topics for the UI.
+MAX_FINAL_TOPICS = 20
+
+
+
+def normalize_topic_phrase(text):
     """
-    Use Comprehend to extract key phrases from the transcript.
-    We trim the transcript to stay under API input limits.
+    Light normalization only:
+    - collapse repeated whitespace
+    - trim punctuation/spaces
+    - remove leading articles
+
+    Important: this does NOT do domain-specific rewriting or filtering.
     """
-    response = comprehend.detect_key_phrases(
-        Text=transcript_text[:45000],
-        LanguageCode="en"
-    )
+    if not text:
+        return ""
 
-    phrases = response.get("KeyPhrases", [])
-    phrases = sorted(phrases, key=lambda p: p.get("Score", 0), reverse=True)
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    cleaned = cleaned.strip(" .,:;!?-()[]{}\"'")
 
-    topics = []
-    seen = set()
+    if not cleaned:
+        return ""
 
-    for phrase in phrases:
-        text = (phrase.get("Text") or "").strip()
-        normalized = text.lower()
+    cleaned = re.sub(r"^(a|an|the)\s+", "", cleaned, flags=re.IGNORECASE).strip()
 
-        if not text:
-            continue
-        if normalized in seen:
-            continue
-        if len(text) > 60:
-            continue
+    return cleaned
 
-        seen.add(normalized)
-        topics.append(text)
 
-        # Keep the list concise for the UI.
-        if len(topics) >= 10:
+def chunk_text_for_comprehend(text, chunk_size=COMPREHEND_CHUNK_SIZE, overlap=COMPREHEND_CHUNK_OVERLAP):
+    """
+    Split a long transcript into overlapping chunks so Comprehend can analyze
+    the full lecture rather than only the beginning.
+    """
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return []
+
+    chunks = []
+    start = 0
+    text_length = len(cleaned)
+
+    while start < text_length:
+        end = min(start + chunk_size, text_length)
+
+        # Prefer to stop at a space if possible so we do not split words awkwardly.
+        if end < text_length:
+            last_space = cleaned.rfind(" ", start, end)
+            if last_space > start + (chunk_size // 2):
+                end = last_space
+
+        chunk = cleaned[start:end].strip()
+        if chunk:
+            chunks.append(chunk)
+
+        if end >= text_length:
             break
 
-    if not topics:
-        topics = ["General lecture content"]
+        start = max(0, end - overlap)
 
-    return topics
+    return chunks
+
+
+def extract_topics(transcript_text):
+    """
+    Detect important phrases using Comprehend only.
+
+    Strategy:
+    - split the transcript into chunks
+    - run DetectKeyPhrases on each chunk
+    - aggregate phrases by normalized text
+    - rank phrases by:
+        * number of chunks they appear in
+        * average Comprehend score
+        * max Comprehend score
+
+    This keeps the logic fully Comprehend-based and does not use
+    semantic filtering or Bedrock topic generation.
+    """
+    logger.info("Running chunked Comprehend key phrase extraction")
+
+    chunks = chunk_text_for_comprehend(transcript_text)
+
+    if not chunks:
+        logger.warning("Transcript was empty after chunking")
+        return []
+
+    logger.info("Transcript split into %d chunks for Comprehend", len(chunks))
+
+    # Aggregate phrase stats across chunks
+    topic_stats = defaultdict(lambda: {
+        "text": "",
+        "chunk_count": 0,
+        "score_total": 0.0,
+        "max_score": 0.0,
+    })
+
+    for chunk_index, chunk in enumerate(chunks):
+        logger.info("Running Comprehend on chunk %d of %d", chunk_index + 1, len(chunks))
+
+        response = comprehend.detect_key_phrases(
+            Text=chunk,
+            LanguageCode="en",
+        )
+
+        phrases = response.get("KeyPhrases", [])
+
+        # Count each normalized phrase only once per chunk
+        chunk_seen = set()
+
+        for phrase in phrases:
+            raw_text = (phrase.get("Text") or "").strip()
+            score = float(phrase.get("Score", 0.0))
+
+            normalized = normalize_topic_phrase(raw_text)
+            if not normalized:
+                continue
+
+            normalized_key = normalized.lower()
+
+            if normalized_key in chunk_seen:
+                continue
+
+            chunk_seen.add(normalized_key)
+
+            stats = topic_stats[normalized_key]
+            stats["text"] = normalized
+            stats["chunk_count"] += 1
+            stats["score_total"] += score
+            stats["max_score"] = max(stats["max_score"], score)
+
+    if not topic_stats:
+        logger.warning("Comprehend produced no topics")
+        return []
+
+    ranked_topics = []
+
+    for _, stats in topic_stats.items():
+        average_score = stats["score_total"] / stats["chunk_count"]
+
+        # Rank recurring phrases above one-off phrases.
+        # Comprehend score remains important, but chunk frequency matters more.
+        rank = (
+            stats["chunk_count"] * 3.0 +
+            average_score * 2.0 +
+            stats["max_score"] * 0.5
+        )
+
+        ranked_topics.append({
+            "text": stats["text"],
+            "chunk_count": stats["chunk_count"],
+            "average_score": average_score,
+            "max_score": stats["max_score"],
+            "rank": rank,
+        })
+
+    ranked_topics.sort(key=lambda item: item["rank"], reverse=True)
+
+    final_topics = [item["text"] for item in ranked_topics[:MAX_FINAL_TOPICS]]
+
+    logger.info("Final ranked topics: %s", final_topics)
+    return final_topics
 
 
 def build_bedrock_prompt(transcript_text, topics):

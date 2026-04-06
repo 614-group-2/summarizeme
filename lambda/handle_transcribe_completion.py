@@ -3,6 +3,9 @@ import logging
 import os
 from datetime import datetime, timezone
 
+import re
+
+
 import boto3
 from botocore.exceptions import ClientError
 
@@ -83,44 +86,271 @@ def load_transcript_text(bucket, key):
     return transcript_text
 
 
+# -------------------------------------------------------------------
+# Topic extraction cleanup rules
+# -------------------------------------------------------------------
+
+# Generic phrases that often appear in lectures but are weak as final UI topics.
+GENERIC_TOPIC_STOPLIST = {
+    "text",
+    "code",
+    "people",
+    "person",
+    "class",
+    "course",
+    "lecture",
+    "lectures",
+    "question",
+    "questions",
+    "term",
+    "terms",
+    "difference",
+    "differences",
+    "summary",
+    "summaries",
+    "topic",
+    "topics",
+    "key topic",
+    "key topics",
+    "recording",
+    "student",
+    "students",
+    "teacher",
+    "teachers",
+    "instructor",
+    "professor",
+    "week",
+    "semester",
+    "today",
+    "thing",
+    "things",
+    "part",
+    "parts",
+    "kind",
+    "kinds",
+    "example",
+    "examples",
+    "idea",
+    "ideas",
+    "information",
+    "details",
+    "material",
+    "content",
+    "chapter",
+    "chapters",
+    "book",
+    "books",
+    "reading",
+    "readings",
+    "assignment",
+    "assignments",
+    "exam",
+    "exams",
+    "midterm",
+    "final",
+    "review",
+    "practice",
+    "website",
+    "audio",
+    "video",
+    "transcript",
+    "note",
+    "notes",
+}
+
+# Very broad generic words that usually do not make good single-word topics.
+GENERIC_SINGLE_WORDS = {
+    "text",
+    "code",
+    "people",
+    "class",
+    "course",
+    "lecture",
+    "question",
+    "questions",
+    "term",
+    "terms",
+    "difference",
+    "differences",
+    "summary",
+    "summaries",
+    "topic",
+    "topics",
+    "recording",
+    "student",
+    "students",
+    "teacher",
+    "teachers",
+    "instructor",
+    "professor",
+    "week",
+    "semester",
+    "today",
+    "thing",
+    "things",
+    "part",
+    "parts",
+    "kind",
+    "kinds",
+    "example",
+    "examples",
+    "idea",
+    "ideas",
+    "information",
+    "details",
+    "material",
+    "content",
+}
+
+def normalize_topic_phrase(text):
+    """
+    Light normalization for display and deduplication.
+    This is intentionally generic and not tied to any one lecture subject.
+    """
+    if not text:
+        return ""
+
+    # Collapse repeated whitespace
+    cleaned = re.sub(r"\s+", " ", text).strip()
+
+    # Strip obvious punctuation around the phrase
+    cleaned = cleaned.strip(" .,:;!?-()[]{}\"'")
+
+    if not cleaned:
+        return ""
+
+    # Remove leading articles like "a", "an", "the"
+    cleaned = re.sub(r"^(a|an|the)\s+", "", cleaned, flags=re.IGNORECASE).strip()
+
+    return cleaned
+
+
+def is_low_value_topic(text):
+    """
+    Filter out weak topic phrases that are too generic, too short,
+    or too noisy to show as final 'Key Topics'.
+    """
+    if not text:
+        return True
+
+    lowered = text.lower()
+
+    # Exact stoplist match
+    if lowered in GENERIC_TOPIC_STOPLIST:
+        return True
+
+    # Too short to be meaningful
+    if len(lowered) <= 2:
+        return True
+
+    # Must contain at least one letter
+    if not re.search(r"[a-zA-Z]", lowered):
+        return True
+
+    words = lowered.split()
+
+    # Single-word topics are often weak unless they are clearly meaningful.
+    # Generic single words are filtered out.
+    if len(words) == 1 and lowered in GENERIC_SINGLE_WORDS:
+        return True
+
+    # Very long phrases usually make bad topic labels.
+    if len(text) > 60:
+        return True
+
+    return False
+
+
+def dedupe_topics(topics):
+    """
+    Remove exact duplicates and simple near-duplicates while preserving order.
+    If one topic is fully contained inside a longer stronger phrase,
+    prefer the longer phrase.
+    """
+    final_topics = []
+
+    for topic in topics:
+        normalized = topic.strip()
+        lowered = normalized.lower()
+
+        # Exact duplicate
+        if any(existing.lower() == lowered for existing in final_topics):
+            continue
+
+        # If this topic is contained in an existing stronger phrase, skip it
+        if any(lowered in existing.lower() and lowered != existing.lower() for existing in final_topics):
+            continue
+
+        # If this topic is the stronger version of an existing shorter phrase, replace it
+        replaced = False
+        for i, existing in enumerate(final_topics):
+            existing_lower = existing.lower()
+            if existing_lower in lowered and existing_lower != lowered:
+                final_topics[i] = normalized
+                replaced = True
+                break
+
+        if not replaced:
+            final_topics.append(normalized)
+
+    return final_topics
+
+
 def extract_topics(transcript_text):
     """
-    Use Comprehend to extract key phrases from the transcript.
-    We trim the transcript to stay under API input limits.
+    Use Comprehend to extract raw key phrases, then clean them up into
+    better general-purpose lecture topics.
+
+    This version is intentionally domain-agnostic:
+    - no psychology-specific logic
+    - no AWS-specific logic
+    - just generic cleanup of weak phrases
     """
+    logger.info("Running Comprehend key phrase extraction")
+
+    # Keep the input under a safe size for DetectKeyPhrases
+    comprehend_input = transcript_text[:45000]
+
     response = comprehend.detect_key_phrases(
-        Text=transcript_text[:45000],
-        LanguageCode="en"
+        Text=comprehend_input,
+        LanguageCode="en",
     )
 
     phrases = response.get("KeyPhrases", [])
-    phrases = sorted(phrases, key=lambda p: p.get("Score", 0), reverse=True)
 
-    topics = []
-    seen = set()
+    # Sort by confidence score from Comprehend
+    phrases_sorted = sorted(
+        phrases,
+        key=lambda p: p.get("Score", 0.0),
+        reverse=True,
+    )
 
-    for phrase in phrases:
-        text = (phrase.get("Text") or "").strip()
-        normalized = text.lower()
+    cleaned_topics = []
 
-        if not text:
+    for phrase in phrases_sorted:
+        raw_text = (phrase.get("Text") or "").strip()
+
+        # Normalize spacing / articles / punctuation
+        normalized = normalize_topic_phrase(raw_text)
+
+        # Skip weak / generic phrases
+        if is_low_value_topic(normalized):
             continue
-        if normalized in seen:
-            continue
-        if len(text) > 60:
-            continue
 
-        seen.add(normalized)
-        topics.append(text)
+        cleaned_topics.append(normalized)
 
-        # Keep the list concise for the UI.
-        if len(topics) >= 10:
-            break
+    # Deduplicate similar phrases
+    cleaned_topics = dedupe_topics(cleaned_topics)
 
-    if not topics:
-        topics = ["General lecture content"]
+    # Keep the list concise for the UI
+    cleaned_topics = cleaned_topics[:10]
 
-    return topics
+    # Safety fallback if everything was filtered away
+    if not cleaned_topics:
+        cleaned_topics = ["Main lecture concepts"]
+
+    logger.info("Final cleaned topics: %s", cleaned_topics)
+    return cleaned_topics
 
 
 def build_bedrock_prompt(transcript_text, topics):

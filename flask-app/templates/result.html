@@ -117,7 +117,15 @@
                         </audio>
                     </div>
 
-                    <p style="color: #333; font-size: 14px; line-height: 1.8; margin: 0;">{{ result.summary }}</p>
+                    <div style="
+                        color: #333;
+                        font-size: 14px;
+                        line-height: 1.6;
+                        margin: 0;
+                        white-space: pre-wrap;
+                        font-family: monospace;
+                    ">{{ result.summary }}
+                    </div>
 
                     {% else %}
                     <div style="text-align: center; padding: 40px 20px;">

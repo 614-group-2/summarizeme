@@ -17,8 +17,7 @@ echo y | sudo yum install git
 echo ${gh_token}
 
 # clone repo and cd to flask
-git clone -b feature/results-transcript https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.git
-cd summarizeme
+git clone https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.gitcd summarizeme
 
 git pull
 

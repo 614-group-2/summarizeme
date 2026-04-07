@@ -309,7 +309,7 @@
     <script>
         var summaryEl = document.getElementById('summaryContent');
         if (summaryEl) {
-            summaryEl.innerHTML = marked.parse({{ result.summary | tojson }});
+           summaryEl.innerHTML = marked.parse({{ result.summary | default('') | tojson }});
         }
     </script>
 </body>

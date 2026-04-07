@@ -91,15 +91,9 @@ def load_transcript_text(bucket, key):
 # Topic extraction cleanup rules
 # -------------------------------------------------------------------
 
-# How much transcript text to send to Comprehend per chunk.
-# Smaller chunks help avoid over-weighting only the beginning of the lecture.
-COMPREHEND_CHUNK_SIZE = 18000
 
-# Overlap between chunks so phrases near boundaries are not lost.
-COMPREHEND_CHUNK_OVERLAP = 2000
 
-# Keep a larger ranked pool from Comprehend, then choose the best few.
-MAX_DETECTED_TOPICS_TO_KEEP = 100
+
 TOP_TOPIC_COUNT = int(os.environ.get("TOP_TOPIC_COUNT", "5"))
 
 
@@ -127,72 +121,116 @@ def normalize_topic_phrase(text):
     return cleaned
 
 
-def chunk_text_for_comprehend(text, chunk_size=COMPREHEND_CHUNK_SIZE, overlap=COMPREHEND_CHUNK_OVERLAP):
+COMPREHEND_SECTION_TARGET_CHARS = 6000
+COMPREHEND_SECTION_MAX_CHARS = 8500
+MAX_TOPIC_CANDIDATES_FOR_BEDROCK = 40
+
+SECTION_SIGNAL_PATTERNS = [
+    r"\bwe'?re gonna cover\b",
+    r"\bwe will discuss\b",
+    r"\bwe'll discuss\b",
+    r"\bthe topic\b",
+    r"\bexamples of\b",
+    r"\bwe'll be covering\b",
+    r"\bwe're gonna talk about\b",
+    r"\bfinally\b",
+    r"\bwhat this course is about\b",
+]
+
+def split_transcript_into_sections(transcript_text):
     """
-    Split a long transcript into overlapping chunks so Comprehend can analyze
-    the full lecture rather than only the beginning.
+    Split the transcript into meaningful lecture sections instead of raw
+    overlapping character chunks. This preserves topical boundaries better.
     """
-    cleaned = re.sub(r"\s+", " ", text).strip()
+    cleaned = re.sub(r"\s+", " ", transcript_text).strip()
     if not cleaned:
         return []
 
-    chunks = []
-    start = 0
-    text_length = len(cleaned)
+    sentences = re.split(r"(?<=[.!?])\s+", cleaned)
 
-    while start < text_length:
-        end = min(start + chunk_size, text_length)
+    sections = []
+    current_sentences = []
+    current_length = 0
 
-        # Prefer to stop at a space if possible so we do not split words awkwardly.
-        if end < text_length:
-            last_space = cleaned.rfind(" ", start, end)
-            if last_space > start + (chunk_size // 2):
-                end = last_space
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
 
-        chunk = cleaned[start:end].strip()
-        if chunk:
-            chunks.append(chunk)
+        sentence_len = len(sentence)
 
-        if end >= text_length:
-            break
+        should_start_new = False
 
-        start = max(0, end - overlap)
+        if current_sentences and current_length >= COMPREHEND_SECTION_TARGET_CHARS:
+            should_start_new = True
 
-    return chunks
+        if current_sentences and current_length + sentence_len > COMPREHEND_SECTION_MAX_CHARS:
+            should_start_new = True
+
+        if should_start_new:
+            section_text = " ".join(current_sentences).strip()
+            if section_text:
+                sections.append(section_text)
+            current_sentences = []
+            current_length = 0
+
+        current_sentences.append(sentence)
+        current_length += sentence_len + 1
+
+    if current_sentences:
+        section_text = " ".join(current_sentences).strip()
+        if section_text:
+            sections.append(section_text)
+
+    return sections
 
 
-def extract_ranked_topics(transcript_text):
+def section_signal_boost(section_text):
+    lowered = section_text.lower()
+    boost = 0.0
+
+    for pattern in SECTION_SIGNAL_PATTERNS:
+        if re.search(pattern, lowered):
+            boost += 1.0
+
+    return boost
+
+
+def extract_ranked_topic_candidates(transcript_text):
     """
-    Detect a broad ranked topic list using Comprehend only.
-    We keep many candidates, then choose the best 5 later.
+    Use Comprehend to extract a broad candidate pool from meaningful lecture
+    sections. Bedrock will later choose the final normalized themes.
     """
-    logger.info("Running chunked Comprehend key phrase extraction")
+    logger.info("Running section-based Comprehend topic extraction")
 
-    chunks = chunk_text_for_comprehend(transcript_text)
+    sections = split_transcript_into_sections(transcript_text)
 
-    if not chunks:
-        logger.warning("Transcript was empty after chunking")
+    if not sections:
+        logger.warning("Transcript produced no sections")
         return []
 
-    logger.info("Transcript split into %d chunks for Comprehend", len(chunks))
+    logger.info("Transcript split into %d sections for Comprehend", len(sections))
 
     topic_stats = defaultdict(lambda: {
         "text": "",
-        "chunk_count": 0,
+        "section_count": 0,
         "score_total": 0.0,
         "max_score": 0.0,
+        "section_indexes": [],
+        "section_signal_score": 0.0,
     })
 
-    for chunk_index, chunk in enumerate(chunks):
-        logger.info("Running Comprehend on chunk %d of %d", chunk_index + 1, len(chunks))
+    for section_index, section_text in enumerate(sections):
+        logger.info("Running Comprehend on section %d of %d", section_index + 1, len(sections))
 
         response = comprehend.detect_key_phrases(
-            Text=chunk,
+            Text=section_text,
             LanguageCode="en",
         )
 
         phrases = response.get("KeyPhrases", [])
-        chunk_seen = set()
+        seen_in_section = set()
+        signal_boost = section_signal_boost(section_text)
 
         for phrase in phrases:
             raw_text = (phrase.get("Text") or "").strip()
@@ -203,22 +241,24 @@ def extract_ranked_topics(transcript_text):
                 continue
 
             normalized_key = normalized.lower()
-            if normalized_key in chunk_seen:
+            if normalized_key in seen_in_section:
                 continue
 
-            chunk_seen.add(normalized_key)
+            seen_in_section.add(normalized_key)
 
             stats = topic_stats[normalized_key]
             stats["text"] = normalized
-            stats["chunk_count"] += 1
+            stats["section_count"] += 1
             stats["score_total"] += score
             stats["max_score"] = max(stats["max_score"], score)
+            stats["section_indexes"].append(section_index)
+            stats["section_signal_score"] += signal_boost
 
     if not topic_stats:
-        logger.warning("Comprehend produced no topics")
+        logger.warning("Comprehend produced no topic candidates")
         return []
 
-    ranked_topics = []
+    candidates = []
 
     for _, stats in topic_stats.items():
         text = stats["text"].strip()
@@ -233,83 +273,211 @@ def extract_ranked_topics(transcript_text):
         if word_count > 10:
             continue
 
-        average_score = stats["score_total"] / stats["chunk_count"]
+        average_score = stats["score_total"] / stats["section_count"]
 
         multiword_bonus = 1.4 if 2 <= word_count <= 5 else 0.0
         concise_phrase_bonus = 0.5 if 10 <= char_count <= 50 else 0.0
         one_word_penalty = -1.0 if word_count == 1 else 0.0
         very_long_penalty = -0.75 if word_count >= 7 else 0.0
-        single_occurrence_penalty = -2.5 if stats["chunk_count"] == 1 else 0
+        first_word = words[0].lower()
+        weak_starter_penalty = -2.5 if first_word in {
+            "this", "that", "these", "those",
+            "your", "our", "some", "same"
+        } else 0.0
 
-        rank = (
-            stats["chunk_count"] * 6.0 +
-            average_score * 2.5 +
-            stats["max_score"] * 0.75 +
+        candidate_rank = (
+            stats["section_count"] * 7.0 +
+            average_score * 2.0 +
+            stats["max_score"] * 0.5 +
+            stats["section_signal_score"] * 1.5 +
             multiword_bonus +
             concise_phrase_bonus +
             one_word_penalty +
             very_long_penalty +
-            single_occurrence_penalty
+            weak_starter_penalty
         )
 
-        ranked_topics.append({
+        candidates.append({
             "text": stats["text"],
-            "chunk_count": stats["chunk_count"],
+            "section_count": stats["section_count"],
             "average_score": average_score,
             "max_score": stats["max_score"],
-            "rank": rank,
+            "section_indexes": stats["section_indexes"],
+            "section_signal_score": stats["section_signal_score"],
+            "candidate_rank": candidate_rank,
         })
 
-    ranked_topics.sort(key=lambda item: item["rank"], reverse=True)
+    candidates.sort(key=lambda item: item["candidate_rank"], reverse=True)
+    candidates = candidates[:MAX_TOPIC_CANDIDATES_FOR_BEDROCK]
 
-    ranked_topics = ranked_topics[:MAX_DETECTED_TOPICS_TO_KEEP]
+    logger.info("Top topic candidates: %s", [item["text"] for item in candidates[:15]])
+    return candidates
 
-    logger.info(
-        "Top ranked topics: %s",
-        [item["text"] for item in ranked_topics[:15]]
+
+def build_topic_selection_prompt(transcript_text, topic_candidates, limit=TOP_TOPIC_COUNT):
+    candidate_lines = []
+    for idx, candidate in enumerate(topic_candidates, start=1):
+        candidate_lines.append(
+            f"{idx}. {candidate['text']} "
+            f"(sections={candidate['section_count']}, "
+            f"avg_score={candidate['average_score']:.4f}, "
+            f"signal={candidate['section_signal_score']:.2f})"
+        )
+
+    candidate_block = "\n".join(candidate_lines)
+
+    return f"""
+You are analyzing a college lecture transcript.
+
+Below is a ranked list of candidate phrases extracted by Amazon Comprehend.
+These candidates are NOT guaranteed to be the actual main themes of the lecture.
+
+Your task:
+- Choose the {limit} best lecture themes
+- Prefer major lecture concepts, recurring academic themes, and clear topic labels
+- Avoid vague conversational phrases, filler phrases, logistics phrases, and context-only wording
+- If multiple candidates overlap, choose the best representative phrase
+- Normalize the final labels so they read like clear lecture themes
+
+Return ONLY valid JSON in this format:
+{{
+  "topics": [
+    {{
+      "label": "Clear normalized theme name",
+      "source_candidates": ["candidate 1", "candidate 2"],
+      "why": "short explanation"
+    }}
+  ]
+}}
+
+Candidate phrases:
+{candidate_block}
+
+Full lecture transcript:
+{transcript_text}
+""".strip()
+
+def extract_json_object(text):
+    text = text.strip()
+
+    # Remove markdown fences if present
+    text = re.sub(r"^```json\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^```\s*", "", text)
+    text = re.sub(r"\s*```$", "", text)
+
+    start = text.find("{")
+    end = text.rfind("}")
+
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("No JSON object found in Bedrock response")
+
+    return text[start:end + 1]
+
+
+def select_best_topics_with_bedrock(transcript_text, topic_candidates, limit=TOP_TOPIC_COUNT):
+    prompt = build_topic_selection_prompt(transcript_text, topic_candidates, limit=limit)
+
+    body = {
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"text": prompt}
+                ]
+            }
+        ],
+        "inferenceConfig": {
+            "max_new_tokens": 800,
+            "temperature": 0.1,
+            "top_p": 0.9
+        }
+    }
+
+    response = bedrock_runtime.invoke_model(
+        modelId=BEDROCK_MODEL_ID,
+        body=json.dumps(body),
+        contentType="application/json",
+        accept="application/json"
     )
-    return ranked_topics
+
+    response_body = json.loads(response["body"].read())
+    output = response_body.get("output", {})
+    message = output.get("message", {})
+    content = message.get("content", [])
+
+    if not content:
+        raise ValueError("Bedrock returned no topic selection content")
+
+    text_parts = []
+    for block in content:
+        text = block.get("text", "").strip()
+        if text:
+            text_parts.append(text)
+
+    raw_text = "\n".join(text_parts).strip()
+    if not raw_text:
+        raise ValueError("Bedrock returned empty topic selection content")
+
+    parsed = json.loads(extract_json_object(raw_text))
+    topics = parsed.get("topics", [])
+
+    if not topics:
+        raise ValueError("Bedrock returned no selected topics")
+
+    normalized_topics = []
+    for item in topics[:limit]:
+        label = (item.get("label") or "").strip()
+        if not label:
+            continue
+
+        normalized_topics.append({
+            "label": label,
+            "source_candidates": item.get("source_candidates", []),
+            "why": item.get("why", "")
+        })
+
+    if not normalized_topics:
+        raise ValueError("No valid normalized topics returned by Bedrock")
+
+    return normalized_topics
 
 
-def choose_best_topics(ranked_topics, limit=TOP_TOPIC_COUNT):
-    return [item["text"] for item in ranked_topics[:limit]]
-
-
-def build_bedrock_prompt(transcript_text, topics, topic_summaries):
-    """
-    Build a more detailed prompt that uses:
-    - best 5 topics
-    - short topic summaries
-    - full transcript text
-    """
-    joined_topics = "\n".join(f"- {topic}" for topic in topics)
+def build_bedrock_prompt(transcript_text, selected_topics, topic_summaries):
+    topic_block = "\n".join(
+        f"- {topic['label']}"
+        for topic in selected_topics
+    )
 
     topic_summary_block = "\n\n".join(
-        f"Topic: {item['topic']}\nShort summary: {item['summary']}"
+        f"Theme: {item['topic']}\nShort summary: {item['summary']}"
         for item in topic_summaries
     )
 
     return f"""
 You are creating detailed study notes for a college lecture.
 
-The lecture has already been analyzed and the most important topics were identified.
+The lecture has already been analyzed and the main themes were identified.
 
-Top 5 lecture topics:
-{joined_topics}
+Normalized lecture themes:
+{topic_block}
 
-Short summaries of those topics:
+Short summaries of those themes:
 {topic_summary_block}
 
 Using the full lecture transcript, write a thorough lecture summary for a student.
 
-Your response must include:
-1. An overall summary of the lecture
-2. A section called "Main Topics and Details"
-3. A subsection for each major topic with key ideas, definitions, and supporting details
-4. A section called "Key Takeaways"
+Your response must include these sections in order:
 
-Be detailed, organized, and useful for studying.
-Do not omit important concepts that appear in the transcript.
+1. Overall Summary
+2. Main Themes and Details
+3. Relationships Across Themes
+4. Key Takeaways
+
+Instructions:
+- Focus on academic content and substantive lecture themes
+- Do not over-emphasize logistics, filming notes, scheduling details, or casual filler
+- Be detailed, organized, accurate, and useful for studying
+- Do not invent details not supported by the transcript
 
 Full lecture transcript:
 {transcript_text}
@@ -379,15 +547,21 @@ def slugify_topic(text):
 
 
 def build_topic_summary_prompt(topic, transcript_text):
+    label = topic["label"]
+    source_candidates = ", ".join(topic.get("source_candidates", []))
+
     return f"""
 You are helping create study notes for a college lecture.
 
-Topic:
-{topic}
+Normalized lecture theme:
+{label}
 
-Using the lecture transcript below, write a short summary of this topic.
+Original candidate phrases related to this theme:
+{source_candidates}
+
+Using the lecture transcript below, write a short summary of this theme.
 Keep it to 3-5 sentences.
-Focus on what the lecture says about this specific topic.
+Focus on what the lecture says about this specific theme.
 
 Lecture transcript:
 {transcript_text}
@@ -660,12 +834,27 @@ def handler(event, context):
             # Step 2: load transcript text from the Transcribe JSON artifact.
             transcript_text = load_transcript_text(TRANSCRIPT_BUCKET, transcript_s3_key)
 
-            # Step 3: run Comprehend across the transcript and keep a broad ranked list.
-            ranked_topics = extract_ranked_topics(transcript_text)
-            save_ranked_topics_to_s3(job_id, ranked_topics)
+            topic_candidates = extract_ranked_topic_candidates(transcript_text)
+            save_ranked_topics_to_s3(job_id, topic_candidates)
 
-            # Step 4: choose the best 5 topics.
-            topics = choose_best_topics(ranked_topics, limit=TOP_TOPIC_COUNT)
+            try:
+                selected_topics = select_best_topics_with_bedrock(
+                    transcript_text,
+                    topic_candidates,
+                    limit=TOP_TOPIC_COUNT
+                )
+            except Exception:
+                logger.exception("Bedrock topic selection failed, falling back to top candidates")
+                selected_topics = [
+                    {
+                        "label": item["text"],
+                        "source_candidates": [item["text"]],
+                        "why": "Fallback from ranked Comprehend candidates"
+                    }
+                    for item in topic_candidates[:TOP_TOPIC_COUNT]
+                ]
+
+            topic_labels = [item["label"] for item in selected_topics]
 
             table.update_item(
                 Key={
@@ -675,6 +864,7 @@ def handler(event, context):
                 UpdateExpression="""
                     SET #status = :status,
                         topics = :topics,
+                        normalizedTopics = :normalized_topics,
                         updatedAt = :updated_at
                 """,
                 ExpressionAttributeNames={
@@ -682,27 +872,29 @@ def handler(event, context):
                 },
                 ExpressionAttributeValues={
                     ":status": "SUMMARIZING",
-                    ":topics": topics,
+                    ":topics": topic_labels,
+                    ":normalized_topics": selected_topics,
                     ":updated_at": now_iso()
                 }
             )
 
-            # Step 5: generate short summaries for each selected topic and store in S3.
             topic_summaries = []
 
-            for idx, topic in enumerate(topics, start=1):
+            for idx, topic in enumerate(selected_topics, start=1):
                 topic_summary = generate_topic_summary(topic, transcript_text)
-                s3_keys = save_topic_summary_to_s3(job_id, idx, topic, topic_summary)
+                s3_keys = save_topic_summary_to_s3(job_id, idx, topic["label"], topic_summary)
 
                 topic_summaries.append({
-                    "topic": topic,
+                    "topic": topic["label"],
                     "summary": topic_summary,
                     "summaryKey": s3_keys["summaryKey"],
-                    "metadataKey": s3_keys["metadataKey"]
+                    "metadataKey": s3_keys["metadataKey"],
+                    "sourceCandidates": topic.get("source_candidates", []),
+                    "why": topic.get("why", "")
                 })
 
             # Step 6: run Bedrock for the final lecture summary using topics + topic summaries + full transcript.
-            summary_text = generate_summary(transcript_text, topics, topic_summaries)
+            summary_text = generate_summary(transcript_text, selected_topics, topic_summaries)
             summary_key = save_summary_to_s3(job_id, summary_text)
 
             table.update_item(

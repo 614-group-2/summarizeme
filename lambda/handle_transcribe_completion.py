@@ -239,15 +239,17 @@ def extract_ranked_topics(transcript_text):
         concise_phrase_bonus = 0.5 if 10 <= char_count <= 50 else 0.0
         one_word_penalty = -1.0 if word_count == 1 else 0.0
         very_long_penalty = -0.75 if word_count >= 7 else 0.0
+        single_occurrence_penalty = -2.5 if stats["chunk_count"] == 1 else 0
 
         rank = (
-            stats["chunk_count"] * 4.0 +
+            stats["chunk_count"] * 6.0 +
             average_score * 2.5 +
             stats["max_score"] * 0.75 +
             multiword_bonus +
             concise_phrase_bonus +
             one_word_penalty +
-            very_long_penalty
+            very_long_penalty +
+            single_occurrence_penalty
         )
 
         ranked_topics.append({

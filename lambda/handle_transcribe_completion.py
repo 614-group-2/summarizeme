@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import io
 from datetime import datetime, timezone
 
 from collections import defaultdict
@@ -32,7 +33,7 @@ TRANSCRIPT_PREFIX = os.environ.get("TRANSCRIPT_OUTPUT_PREFIX", "transcripts/")
 
 SUMMARY_PREFIX = os.environ.get("SUMMARY_OUTPUT_PREFIX", "summaries/")
 POLLY_PREFIX = os.environ.get("POLLY_OUTPUT_PREFIX", "tts/")
-BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "amazon.nova-micro-v1:0")
+BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "amazon.nova-pro-v1:0")
 POLLY_VOICE_ID = os.environ.get("POLLY_VOICE_ID", "Joanna")
 
 table = dynamodb.Table(TABLE_NAME)
@@ -97,8 +98,9 @@ COMPREHEND_CHUNK_SIZE = 18000
 # Overlap between chunks so phrases near boundaries are not lost.
 COMPREHEND_CHUNK_OVERLAP = 2000
 
-# Keep a concise number of final topics for the UI.
-MAX_FINAL_TOPICS = 20
+# Keep a larger ranked pool from Comprehend, then choose the best few.
+MAX_DETECTED_TOPICS_TO_KEEP = 100
+TOP_TOPIC_COUNT = int(os.environ.get("TOP_TOPIC_COUNT", "5"))
 
 
 
@@ -159,21 +161,10 @@ def chunk_text_for_comprehend(text, chunk_size=COMPREHEND_CHUNK_SIZE, overlap=CO
     return chunks
 
 
-def extract_topics(transcript_text):
+def extract_ranked_topics(transcript_text):
     """
-    Detect important phrases using Comprehend only.
-
-    Strategy:
-    - split the transcript into chunks
-    - run DetectKeyPhrases on each chunk
-    - aggregate phrases by normalized text
-    - rank phrases by:
-        * number of chunks they appear in
-        * average Comprehend score
-        * max Comprehend score
-
-    This keeps the logic fully Comprehend-based and does not use
-    semantic filtering or Bedrock topic generation.
+    Detect a broad ranked topic list using Comprehend only.
+    We keep many candidates, then choose the best 5 later.
     """
     logger.info("Running chunked Comprehend key phrase extraction")
 
@@ -185,7 +176,6 @@ def extract_topics(transcript_text):
 
     logger.info("Transcript split into %d chunks for Comprehend", len(chunks))
 
-    # Aggregate phrase stats across chunks
     topic_stats = defaultdict(lambda: {
         "text": "",
         "chunk_count": 0,
@@ -202,8 +192,6 @@ def extract_topics(transcript_text):
         )
 
         phrases = response.get("KeyPhrases", [])
-
-        # Count each normalized phrase only once per chunk
         chunk_seen = set()
 
         for phrase in phrases:
@@ -215,7 +203,6 @@ def extract_topics(transcript_text):
                 continue
 
             normalized_key = normalized.lower()
-
             if normalized_key in chunk_seen:
                 continue
 
@@ -234,14 +221,33 @@ def extract_topics(transcript_text):
     ranked_topics = []
 
     for _, stats in topic_stats.items():
+        text = stats["text"].strip()
+        words = text.split()
+        word_count = len(words)
+        char_count = len(text)
+
+        if not text:
+            continue
+        if char_count < 4:
+            continue
+        if word_count > 10:
+            continue
+
         average_score = stats["score_total"] / stats["chunk_count"]
 
-        # Rank recurring phrases above one-off phrases.
-        # Comprehend score remains important, but chunk frequency matters more.
+        multiword_bonus = 1.4 if 2 <= word_count <= 5 else 0.0
+        concise_phrase_bonus = 0.5 if 10 <= char_count <= 50 else 0.0
+        one_word_penalty = -1.0 if word_count == 1 else 0.0
+        very_long_penalty = -0.75 if word_count >= 7 else 0.0
+
         rank = (
-            stats["chunk_count"] * 3.0 +
-            average_score * 2.0 +
-            stats["max_score"] * 0.5
+            stats["chunk_count"] * 4.0 +
+            average_score * 2.5 +
+            stats["max_score"] * 0.75 +
+            multiword_bonus +
+            concise_phrase_bonus +
+            one_word_penalty +
+            very_long_penalty
         )
 
         ranked_topics.append({
@@ -254,41 +260,65 @@ def extract_topics(transcript_text):
 
     ranked_topics.sort(key=lambda item: item["rank"], reverse=True)
 
-    final_topics = [item["text"] for item in ranked_topics[:MAX_FINAL_TOPICS]]
+    ranked_topics = ranked_topics[:MAX_DETECTED_TOPICS_TO_KEEP]
 
-    logger.info("Final ranked topics: %s", final_topics)
-    return final_topics
+    logger.info(
+        "Top ranked topics: %s",
+        [item["text"] for item in ranked_topics[:15]]
+    )
+    return ranked_topics
 
 
-def build_bedrock_prompt(transcript_text, topics):
+def choose_best_topics(ranked_topics, limit=TOP_TOPIC_COUNT):
+    return [item["text"] for item in ranked_topics[:limit]]
+
+
+def build_bedrock_prompt(transcript_text, topics, topic_summaries):
     """
-    Build a prompt that uses both the transcript and the extracted topics.
-    This keeps Bedrock focused on the most important lecture themes. Bedrock canno function
-    without a prompt to insruct it what to do, so this is a critical step for generating a good summary.
+    Build a more detailed prompt that uses:
+    - best 5 topics
+    - short topic summaries
+    - full transcript text
     """
-    joined_topics = ", ".join(topics[:5])
+    joined_topics = "\n".join(f"- {topic}" for topic in topics)
+
+    topic_summary_block = "\n\n".join(
+        f"Topic: {item['topic']}\nShort summary: {item['summary']}"
+        for item in topic_summaries
+    )
 
     return f"""
-You are creating study notes for a college lecture.
+You are creating detailed study notes for a college lecture.
 
-Important topics detected in the lecture:
+The lecture has already been analyzed and the most important topics were identified.
+
+Top 5 lecture topics:
 {joined_topics}
 
-Write a concise lecture summary for a student.
-Focus on the main ideas, definitions, and takeaways.
-Keep the summary clear and useful for studying.
+Short summaries of those topics:
+{topic_summary_block}
 
-Lecture transcript:
-{transcript_text[:12000]}
+Using the full lecture transcript, write a thorough lecture summary for a student.
+
+Your response must include:
+1. An overall summary of the lecture
+2. A section called "Main Topics and Details"
+3. A subsection for each major topic with key ideas, definitions, and supporting details
+4. A section called "Key Takeaways"
+
+Be detailed, organized, and useful for studying.
+Do not omit important concepts that appear in the transcript.
+
+Full lecture transcript:
+{transcript_text}
 """.strip()
 
 
-def generate_summary(transcript_text, topics):
+def generate_summary(transcript_text, topics, topic_summaries):
     """
-    Call Bedrock to generate the summary text.
-    This example assumes Titan Text Lite.
+    Call Bedrock to generate the final lecture summary text.
     """
-    prompt = build_bedrock_prompt(transcript_text, topics)
+    prompt = build_bedrock_prompt(transcript_text, topics, topic_summaries)
 
     body = {
     "messages": [
@@ -302,7 +332,7 @@ def generate_summary(transcript_text, topics):
         }
     ],
     "inferenceConfig": {
-        "max_new_tokens": 500,
+        "max_new_tokens": 1200,
         "temperature": 0.3,
         "top_p": 0.9
     }
@@ -340,6 +370,121 @@ def generate_summary(transcript_text, topics):
 
     return summary_text
 
+def slugify_topic(text):
+    cleaned = re.sub(r"[^a-zA-Z0-9\s-]", "", text).strip().lower()
+    cleaned = re.sub(r"\s+", "-", cleaned)
+    return cleaned[:80] or "topic"
+
+
+def build_topic_summary_prompt(topic, transcript_text):
+    return f"""
+You are helping create study notes for a college lecture.
+
+Topic:
+{topic}
+
+Using the lecture transcript below, write a short summary of this topic.
+Keep it to 3-5 sentences.
+Focus on what the lecture says about this specific topic.
+
+Lecture transcript:
+{transcript_text}
+""".strip()
+
+
+def generate_topic_summary(topic, transcript_text):
+    prompt = build_topic_summary_prompt(topic, transcript_text)
+
+    body = {
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "text": prompt
+                    }
+                ]
+            }
+        ],
+        "inferenceConfig": {
+            "max_new_tokens": 275,
+            "temperature": 0.2,
+            "top_p": 0.9
+        }
+    }
+
+    response = bedrock_runtime.invoke_model(
+        modelId=BEDROCK_MODEL_ID,
+        body=json.dumps(body),
+        contentType="application/json",
+        accept="application/json"
+    )
+
+    response_body = json.loads(response["body"].read())
+    output = response_body.get("output", {})
+    message = output.get("message", {})
+    content = message.get("content", [])
+
+    if not content:
+        raise ValueError(f"No Bedrock topic summary returned for topic: {topic}")
+
+    summary_parts = []
+    for block in content:
+        text = block.get("text", "").strip()
+        if text:
+            summary_parts.append(text)
+
+    summary_text = "\n".join(summary_parts).strip()
+
+    if not summary_text:
+        raise ValueError(f"Empty Bedrock topic summary returned for topic: {topic}")
+
+    return summary_text
+
+
+def save_ranked_topics_to_s3(job_id, ranked_topics):
+    ranked_topics_key = f"{SUMMARY_PREFIX}{job_id}/topics/ranked_topics.json"
+
+    s3.put_object(
+        Bucket=TRANSCRIPT_BUCKET,
+        Key=ranked_topics_key,
+        Body=json.dumps(ranked_topics, indent=2).encode("utf-8"),
+        ContentType="application/json"
+    )
+
+    return ranked_topics_key
+
+
+def save_topic_summary_to_s3(job_id, topic_index, topic, topic_summary):
+    topic_slug = slugify_topic(topic)
+    topic_base_key = f"{SUMMARY_PREFIX}{job_id}/topics/{topic_index:02d}-{topic_slug}"
+
+    summary_key = f"{topic_base_key}/summary.txt"
+    metadata_key = f"{topic_base_key}/metadata.json"
+
+    s3.put_object(
+        Bucket=TRANSCRIPT_BUCKET,
+        Key=summary_key,
+        Body=topic_summary.encode("utf-8"),
+        ContentType="text/plain; charset=utf-8"
+    )
+
+    s3.put_object(
+        Bucket=TRANSCRIPT_BUCKET,
+        Key=metadata_key,
+        Body=json.dumps({
+            "topicIndex": topic_index,
+            "topic": topic,
+            "summaryKey": summary_key
+        }, indent=2).encode("utf-8"),
+        ContentType="application/json"
+    )
+
+    return {
+        "summaryKey": summary_key,
+        "metadataKey": metadata_key
+    }
+
 
 def save_summary_to_s3(job_id, summary_text):
     """
@@ -357,31 +502,90 @@ def save_summary_to_s3(job_id, summary_text):
     return summary_key
 
 
+def split_text_for_polly(text, target_chunk_chars=2500):
+    """
+    Split long summary text into sentence-based chunks that stay safely
+    below synchronous Polly limits.
+    """
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return []
+
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+
+    chunks = []
+    current = ""
+
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+
+        if len(sentence) > target_chunk_chars:
+            if current:
+                chunks.append(current.strip())
+                current = ""
+
+            start = 0
+            while start < len(sentence):
+                end = start + target_chunk_chars
+                chunks.append(sentence[start:end].strip())
+                start = end
+            continue
+
+        candidate = f"{current} {sentence}".strip() if current else sentence
+
+        if len(candidate) <= target_chunk_chars:
+            current = candidate
+        else:
+            if current:
+                chunks.append(current.strip())
+            current = sentence
+
+    if current:
+        chunks.append(current.strip())
+
+    return chunks
+
+
 def synthesize_summary_audio(job_id, summary_text):
     """
-    Use Polly to synthesize MP3 audio and store it in S3.
+    Use Polly to synthesize the full summary synchronously by splitting
+    the text into multiple safe chunks and concatenating the MP3 bytes.
     """
-    response = polly.synthesize_speech(
-        Text=summary_text[:3000],
-        OutputFormat="mp3",
-        VoiceId=POLLY_VOICE_ID,
-        Engine="standard"
-    )
+    chunks = split_text_for_polly(summary_text)
 
-    audio_stream = response.get("AudioStream")
-    if not audio_stream:
-        raise ValueError("Polly did not return an audio stream")
+    if not chunks:
+        raise ValueError("No summary text available for Polly synthesis")
 
-    audio_bytes = audio_stream.read()
-    if not audio_bytes:
-        raise ValueError("Polly returned empty audio")
+    combined_audio = io.BytesIO()
+
+    for idx, chunk in enumerate(chunks, start=1):
+        logger.info("Synthesizing Polly chunk %d of %d", idx, len(chunks))
+
+        response = polly.synthesize_speech(
+            Text=chunk,
+            OutputFormat="mp3",
+            VoiceId=POLLY_VOICE_ID,
+            Engine="standard"
+        )
+
+        audio_stream = response.get("AudioStream")
+        if not audio_stream:
+            raise ValueError(f"Polly did not return an audio stream for chunk {idx}")
+
+        chunk_bytes = audio_stream.read()
+        if not chunk_bytes:
+            raise ValueError(f"Polly returned empty audio for chunk {idx}")
+
+        combined_audio.write(chunk_bytes)
 
     audio_key = f"{POLLY_PREFIX}{job_id}/summary.mp3"
 
     s3.put_object(
         Bucket=TRANSCRIPT_BUCKET,
         Key=audio_key,
-        Body=audio_bytes,
+        Body=combined_audio.getvalue(),
         ContentType="audio/mpeg"
     )
 
@@ -454,8 +658,12 @@ def handler(event, context):
             # Step 2: load transcript text from the Transcribe JSON artifact.
             transcript_text = load_transcript_text(TRANSCRIPT_BUCKET, transcript_s3_key)
 
-            # Step 3: run Comprehend and save topics.
-            topics = extract_topics(transcript_text)
+            # Step 3: run Comprehend across the transcript and keep a broad ranked list.
+            ranked_topics = extract_ranked_topics(transcript_text)
+            save_ranked_topics_to_s3(job_id, ranked_topics)
+
+            # Step 4: choose the best 5 topics.
+            topics = choose_best_topics(ranked_topics, limit=TOP_TOPIC_COUNT)
 
             table.update_item(
                 Key={
@@ -477,8 +685,22 @@ def handler(event, context):
                 }
             )
 
-            # Step 4: run Bedrock and save summary both in DynamoDB and S3.
-            summary_text = generate_summary(transcript_text, topics)
+            # Step 5: generate short summaries for each selected topic and store in S3.
+            topic_summaries = []
+
+            for idx, topic in enumerate(topics, start=1):
+                topic_summary = generate_topic_summary(topic, transcript_text)
+                s3_keys = save_topic_summary_to_s3(job_id, idx, topic, topic_summary)
+
+                topic_summaries.append({
+                    "topic": topic,
+                    "summary": topic_summary,
+                    "summaryKey": s3_keys["summaryKey"],
+                    "metadataKey": s3_keys["metadataKey"]
+                })
+
+            # Step 6: run Bedrock for the final lecture summary using topics + topic summaries + full transcript.
+            summary_text = generate_summary(transcript_text, topics, topic_summaries)
             summary_key = save_summary_to_s3(job_id, summary_text)
 
             table.update_item(
@@ -490,6 +712,7 @@ def handler(event, context):
                     SET #status = :status,
                         summary = :summary,
                         s3SummaryKey = :summary_key,
+                        topicSummaries = :topic_summaries,
                         updatedAt = :updated_at
                 """,
                 ExpressionAttributeNames={
@@ -499,6 +722,7 @@ def handler(event, context):
                     ":status": "SUMMARIZING",
                     ":summary": summary_text,
                     ":summary_key": summary_key,
+                    ":topic_summaries": topic_summaries,
                     ":updated_at": now_iso()
                 }
             )

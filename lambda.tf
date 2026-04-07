@@ -243,7 +243,7 @@ resource "aws_lambda_function" "handle_transcribe_completion" {
       TRANSCRIPT_OUTPUT_PREFIX = "transcripts/"
       SUMMARY_OUTPUT_PREFIX    = "summaries/"
       POLLY_OUTPUT_PREFIX      = "tts/"
-      BEDROCK_MODEL_ID         = "amazon.nova-pro-v1:0"
+      BEDROCK_MODEL_ID         = "amazon.nova-lite-v1:0"
       POLLY_VOICE_ID           = "Joanna"
       TOP_TOPIC_COUNT          = "5"
     }

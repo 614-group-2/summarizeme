@@ -1,9 +1,9 @@
 # Create the REST API that serves as the entry point for the backend.
 
-# TODO(Cognito): When cognito_user_pool_arn is set, consider authorizer scopes / token validation (e.g. app client) and API Gateway CORS if browsers call these URLs directly.
 locals {
-  api_auth_type     = var.cognito_user_pool_arn != "" ? "COGNITO_USER_POOLS" : "NONE"
-  api_authorizer_id = var.cognito_user_pool_arn != "" ? aws_api_gateway_authorizer.cognito[0].id : null
+  cognito_user_pool_arn = var.cognito_user_pool_arn == "" ? aws_cognito_user_pool.main.arn : var.cognito_user_pool_arn
+  api_auth_type         = local.cognito_user_pool_arn != "" ? "COGNITO_USER_POOLS" : "NONE"
+  api_authorizer_id     = local.cognito_user_pool_arn != "" ? aws_api_gateway_authorizer.cognito[0].id : null
 }
 
 resource "aws_api_gateway_rest_api" "summarizeme" {
@@ -17,15 +17,13 @@ resource "aws_api_gateway_rest_api" "summarizeme" {
 }
 
 # Optional Cognito authorizer (enabled when cognito_user_pool_arn is set).
-# TODO(Cognito): Add aws_cognito_user_pool (and app client) resources here or in a separate module; wire ARN into var.cognito_user_pool_arn.
-
 resource "aws_api_gateway_authorizer" "cognito" {
-  count = var.cognito_user_pool_arn != "" ? 1 : 0
+  count = 1
 
   name          = "summarizeme-cognito"
   rest_api_id   = aws_api_gateway_rest_api.summarizeme.id
   type          = "COGNITO_USER_POOLS"
-  provider_arns = [var.cognito_user_pool_arn]
+  provider_arns = [local.cognito_user_pool_arn]
 }
 
 # --- /process (POST -> process_lecture Lambda) ---
@@ -123,7 +121,7 @@ resource "aws_api_gateway_deployment" "api" {
       aws_api_gateway_resource.jobs_job_id.id,
       aws_api_gateway_method.jobs_get.id,
       aws_api_gateway_integration.get_job_lambda.id,
-      var.cognito_user_pool_arn,
+      local.cognito_user_pool_arn,
     ]))
   }
 
@@ -136,8 +134,8 @@ resource "aws_api_gateway_deployment" "api" {
 
 resource "aws_api_gateway_stage" "api" {
   deployment_id = aws_api_gateway_deployment.api.id
-  rest_api_id     = aws_api_gateway_rest_api.summarizeme.id
-  stage_name      = var.env
+  rest_api_id   = aws_api_gateway_rest_api.summarizeme.id
+  stage_name    = var.env
 
   tags = {
     Project = "SummarizeMe"

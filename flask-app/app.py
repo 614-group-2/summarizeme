@@ -1,24 +1,25 @@
-from flask import Flask, render_template, request, redirect, flash, jsonify
+from flask import Flask, render_template, request, redirect, flash, jsonify, make_response
 import boto3
+import urllib.parse
 import uuid
 import os
 import requests as http_requests
 from datetime import datetime
 from boto3.dynamodb.conditions import Key
+
 import json
+import cognito_utils
 
 app = Flask(__name__)
 app.secret_key = "summarizeme-dev-key"
 app.config['MAX_CONTENT_LENGTH'] = 700 * 1024 * 1024  # 700 MB limit
 
 API_URL = os.environ.get("API_URL", "http://localhost").rstrip("/")
-# TODO(Cognito): Replace static env token with per-session ID tokens or access tokens from Cognito after login (Hosted UI or custom auth).
-# Optional Bearer token for API Gateway when COGNITO_USER_POOLS authorizer is enabled (set on EC2 when Cognito is wired).
-API_GATEWAY_AUTHORIZATION_TOKEN = os.environ.get("API_GATEWAY_AUTHORIZATION_TOKEN", "").strip()
 
 # AWS clients
 s3 = boto3.client("s3", region_name="us-east-1")
 dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
+cognito = boto3.client("cognito-idp", region_name="us-east-1")
 
 # These will need to be set via environment variables on EC2
 BUCKET_NAME = os.environ.get("BUCKET_NAME", "")
@@ -27,7 +28,102 @@ table = dynamodb.Table(TABLE_NAME)
 
 @app.route("/")
 def home():
-    return redirect("/dashboard")
+    return redirect("/dashboard" if cognito_utils.is_logged_in() else "/login")
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "GET":
+        return render_template("login.html")
+
+    username = request.form.get("email")
+    password = request.form.get("password")
+
+    try:
+        response = cognito.initiate_auth(
+            ClientId=cognito_utils.CLIENT_ID,
+            AuthFlow="USER_PASSWORD_AUTH",
+            AuthParameters={
+                "USERNAME": username,
+                "PASSWORD": password
+            }
+        )
+
+        auth_result = response["AuthenticationResult"]
+
+        id_token = auth_result["IdToken"]
+        access_token = auth_result["AccessToken"]
+
+        # Create response and set cookies
+        resp = make_response(redirect("/dashboard"))
+
+        resp.set_cookie(
+            "id_token",
+            id_token,
+            httponly=True,
+            secure=False,
+            samesite="Lax"
+        )
+
+        resp.set_cookie(
+            "access_token",
+            access_token,
+            httponly=True,
+            secure=False,
+            samesite="Lax"
+        )
+
+        return resp
+
+    except cognito.exceptions.NotAuthorizedException:
+        return render_template("login.html", error="Invalid email or password")
+
+    except cognito.exceptions.UserNotFoundException:
+        return render_template("login.html", error="No account found with that email")
+
+    except Exception as e:
+        print("Login error:", e)
+        return render_template("login.html", error="Login failed, please try again")
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+    if request.method == "GET":
+        return render_template("signup.html")
+
+    email = request.form.get("email")
+    password = request.form.get("password")
+    confirm  = request.form.get("confirm_password")
+
+    if password != confirm:
+        return render_template("signup.html", error="Passwords do not match")
+
+    try:
+        # Create user
+        response = cognito.sign_up(
+            ClientId=cognito_utils.CLIENT_ID,
+            Username=email,
+            Password=password,
+            UserAttributes=[
+                {
+                    "Name": "email",
+                    "Value": email
+                }
+            ]
+        )
+
+        # auto confirm user to skip needing email verification for now
+        cognito.admin_confirm_sign_up(
+            UserPoolId=cognito_utils.USER_POOL_ID,
+            Username=email
+        )
+        return redirect("/login")
+
+    except cognito.exceptions.UsernameExistsException:
+        return render_template("signup.html", error="An account with this email already exists")
+
+    except Exception as e:
+        print("Signup error:", e)
+        return render_template("signup.html", error="Signup failed, please try again")
+
 
 @app.route("/upload", methods=["GET", "POST"])
 def upload():
@@ -38,9 +134,16 @@ def presign():
     data = request.get_json()
     title = data.get("title", "Untitled Lecture")
     filename = data.get("filename", "recording.mp3")
-    
-    # TODO(Cognito): Use the authenticated user's sub (or custom claim) as UserID instead of a demo constant.
-    user_id = "demo-user-123"
+ 
+    try:
+        token = request.cookies.get("id_token")
+        if not token:
+            raise Exception()
+        decoded = cognito_utils.verify_token(token)
+    except:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    user_id = decoded["sub"]
     job_id = str(uuid.uuid4())
     s3_key = f"uploads/{job_id}/{filename}"
     
@@ -72,10 +175,10 @@ def presign():
     })
 
 def _api_gateway_headers():
-    # TODO(Cognito): Use the logged-in user's JWT (refresh before call if expired) instead of a single global token.
     headers = {"Content-Type": "application/json"}
-    if API_GATEWAY_AUTHORIZATION_TOKEN:
-        headers["Authorization"] = f"Bearer {API_GATEWAY_AUTHORIZATION_TOKEN}"
+    if cognito_utils.is_logged_in():
+        token = request.cookies.get("id_token")
+        headers["Authorization"] = f"{token}"
     return headers
 
 
@@ -122,7 +225,14 @@ def start_processing():
 @app.route("/api/jobs/<user_id>/<job_id>", methods=["GET"])
 def api_job_proxy(user_id, job_id):
     """Server-side proxy to API Gateway GET /jobs/{userId}/{jobId} (optional; same auth as start-processing)."""
-    # TODO(Cognito): Enforce that user_id matches the authenticated session (authorization) before proxying.
+    token = request.cookies.get("id_token")
+    try:
+        decoded = cognito_utils.verify_token(token)
+        if decoded["sub"] != user_id:
+            raise Exception()
+    except:
+        return jsonify({"message": "Unauthorized"}), 401 
+
     url = f"{API_URL}/jobs/{user_id}/{job_id}"
     try:
         resp = http_requests.get(url, headers=_api_gateway_headers(), timeout=30)
@@ -136,8 +246,13 @@ def api_job_proxy(user_id, job_id):
 
 @app.route("/dashboard")
 def dashboard():
-    # TODO(Cognito): Replace with Cognito user id (session) and align with presign / DynamoDB UserID.
-    user_id = "demo-user-123"
+    token = request.cookies.get("id_token")
+    try:
+        decoded = cognito_utils.verify_token(token)
+    except:
+        return redirect("/login")
+
+    user_id = decoded["sub"]
     
     response = table.query(
         KeyConditionExpression=boto3.dynamodb.conditions.Key("UserID").eq(user_id)
@@ -148,7 +263,13 @@ def dashboard():
 
 @app.route("/results/<job_id>")
 def results(job_id):
-    user_id = "demo-user-123"
+    token = request.cookies.get("id_token")
+    try:
+        decoded = cognito_utils.verify_token(token)
+    except:
+        return redirect("/login")
+
+    user_id = decoded["sub"]
     
     # Use Leon's API Gateway to get job data
     try:

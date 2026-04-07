@@ -1,0 +1,228 @@
+/* ============================================================
+   auth.css — Shared styles for login.html and signup.html
+   SummarizeMe · SWEN-614
+   ============================================================ */
+
+/* ── Variables ── */
+:root {
+    --bg:        #0f0f1a;
+    --surface:   #181828;
+    --border:    #2a2a45;
+    --accent:    #FF9900;
+    --accent-dim:#cc7a00;
+    --text:      #eef0f6;
+    --muted:     #7a7f9a;
+    --hint:      #4a4f6a;
+    --error-bg:  #2a1015;
+    --error-txt: #f87171;
+    --error-bdr: #7f1d1d;
+}
+
+/* ── Reset ── */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+/* ── Page ── */
+body {
+    background-color: var(--bg);
+    background-image:
+        linear-gradient(rgba(255,153,0,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,153,0,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+/* ── Wrapper ── */
+.wrapper {
+    width: 100%;
+    max-width: 420px;
+    animation: fadeUp 0.4s ease both;
+}
+
+@keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Logo ── */
+.logo {
+    text-align: center;
+    margin-bottom: 32px;
+}
+
+.logo-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+}
+
+.logo-sub {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+}
+
+/* ── Card ── */
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 36px 32px;
+}
+
+.card-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 24px;
+}
+
+/* ── Error Banner ── */
+.error-banner {
+    background: var(--error-bg);
+    color: var(--error-txt);
+    border: 1px solid var(--error-bdr);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.error-banner::before {
+    content: "⚠";
+}
+
+/* ── Form Fields ── */
+.field {
+    margin-bottom: 18px;
+}
+
+label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 7px;
+}
+
+input {
+    width: 100%;
+    padding: 11px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+input::placeholder {
+    color: #3a3a55;
+}
+
+input:focus {
+    border-color: var(--accent);
+}
+
+/* ── Hint text (password requirements) ── */
+.hint {
+    font-size: 11px;
+    color: var(--hint);
+    margin-top: 5px;
+}
+
+/* ── Password strength bar (signup only) ── */
+.strength-bar {
+    height: 3px;
+    border-radius: 2px;
+    background: var(--border);
+    margin-top: 8px;
+    overflow: hidden;
+}
+
+.strength-fill {
+    height: 100%;
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.3s, background 0.3s;
+}
+
+/* ── Password mismatch warning (signup only) ── */
+.mismatch-msg {
+    font-size: 11px;
+    color: var(--error-txt);
+    margin-top: 5px;
+    display: none;
+}
+
+/* ── Submit Button ── */
+.btn-primary {
+    width: 100%;
+    padding: 12px;
+    background: var(--accent);
+    color: #111;
+    border: none;
+    border-radius: 8px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: background 0.2s, transform 0.1s;
+}
+
+.btn-primary:hover {
+    background: #ffaa22;
+}
+
+.btn-primary:active {
+    transform: scale(0.98);
+}
+
+.btn-primary:disabled {
+    background: #555;
+    cursor: not-allowed;
+}
+
+/* ── Card Footer (sign in / sign up link) ── */
+.card-footer {
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 20px;
+}
+
+.card-footer a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.card-footer a:hover {
+    text-decoration: underline;
+}
+
+/* ── Bottom note ── */
+.secure-note {
+    text-align: center;
+    font-size: 11px;
+    color: #3a3f55;
+    margin-top: 20px;
+}

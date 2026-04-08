@@ -14,10 +14,13 @@ import cognito_utils
 
 app = Flask(__name__)
 
-logging.basicConfig(level=logging.DEBUG, filename="/var/log/summarizeme-flask-app.log")
+app.logger.setLevel(logging.DEBUG)
 
 # Add CloudWatch handler
-handler = watchtower.CloudWatchLogHandler(log_group_name="/summarizeme/flask-app")
+handler = watchtower.CloudWatchLogHandler(log_group_name="/summarizeme/flask-app", send_interval=5)
+
+handler.setLevel(logging.DEBUG)
+
 app.logger.addHandler(handler)
 
 app.secret_key = "summarizeme-dev-key"

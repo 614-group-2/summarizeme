@@ -50,8 +50,15 @@ jobs:
           terraform_wrapper: false
 
       - name: Set Terraform Vars
-        run: echo "TF_VAR_gh_token=${{ secrets.GH_TOKEN }}" >> $GITHUB_ENV && echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV && echo "TF_VAR_ec2_key_name=${{ secrets.TF_VAR_EC2_KEY_NAME }}" >> $GITHUB_ENV && echo "TF_VAR_env=${{ github.event.inputs.environment }}" >> $GITHUB_ENV
-    
+        run: |
+          echo "TF_VAR_gh_token=${{ secrets.GH_TOKEN }}" >> $GITHUB_ENV
+          echo "TF_VAR_aws_region=${{ vars.AWS_REGION }}" >> $GITHUB_ENV
+          echo "TF_VAR_ec2_key_name=${{ secrets.TF_VAR_EC2_KEY_NAME }}" >> $GITHUB_ENV
+          echo "TF_VAR_env=${{ github.event.inputs.environment }}" >> $GITHUB_ENV
+          if [ -n "${{ secrets.ALERT_EMAIL }}" ]; then
+            echo "TF_VAR_alert_emails=[\"${{ secrets.ALERT_EMAIL }}\"]" >> $GITHUB_ENV
+          fi
+
       # Initialize providers and backend
       - name: Terraform Init
         run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=${{ secrets.TF_STATE_KEY }}" -backend-config="region=${{ vars.AWS_REGION }}"

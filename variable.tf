@@ -29,3 +29,10 @@ variable "cognito_user_pool_arn" {
   default     = ""
   description = "Cognito User Pool ARN for API Gateway COGNITO_USER_POOLS authorizer; leave empty to use NONE auth until Cognito exists"
 }
+
+variable "alert_emails" {
+  type        = list(string)
+  description = "Email addresses linked to SNS alarms, confirm the AWS subscription to work. Use [] to skip."
+  sensitive   = true
+  default     = []
+}

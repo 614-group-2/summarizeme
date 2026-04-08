@@ -8,12 +8,12 @@ resource "aws_sns_topic" "app_alerts" {
   name = "summarizeme-alerts"
 }
 
-# Email subscriptions are populated from ALERT_EMAIL in actions
+# Email subscriptions are populated from ALERT_EMAIL in actions.
 resource "aws_sns_topic_subscription" "email_alert" {
-  for_each  = toset(var.alert_emails)
+  count     = length(nonsensitive(var.alert_emails))
   topic_arn = aws_sns_topic.app_alerts.arn
   protocol  = "email"
-  endpoint  = each.value
+  endpoint  = var.alert_emails[count.index]
 }
 
 # Convert process_lecture failure log lines into a shared workflow error metric

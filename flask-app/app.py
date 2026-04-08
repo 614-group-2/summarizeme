@@ -17,7 +17,7 @@ app = Flask(__name__)
 logging.basicConfig(level=logging.DEBUG, filename="/var/log/summarizeme-flask-app.log")
 
 # Add CloudWatch handler
-handler = watchtower.CloudWatchLogHandler(log_group_name="summarizeme-flask-app")
+handler = watchtower.CloudWatchLogHandler(log_group_name="/summarizeme/flask-app")
 app.logger.addHandler(handler)
 
 app.secret_key = "summarizeme-dev-key"

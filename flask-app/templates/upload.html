@@ -58,10 +58,6 @@
                         <label class="form-label fw-semibold small">Summary Options</label>
                         <div class="d-flex gap-3">
                             <div class="form-check">
-                                <input type="checkbox" class="form-check-input" name="full_summary" checked>
-                                <label class="form-check-label small">Full summary</label>
-                            </div>
-                            <div class="form-check">
                                 <input type="checkbox" class="form-check-input" name="top_topics" checked>
                                 <label class="form-check-label small">Top topics</label>
                             </div>
@@ -129,10 +125,14 @@
                 const presignRes = await fetch("/presign", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ title: title, filename: file.name })
+                    body: JSON.stringify({
+                        title: title, filename: file.name,
+                        topTopics: document.querySelector('[name="top_topics"]').checked,
+                        audioPlayback: document.querySelector('[name="audio_playback"]').checked
+                    })
                 });
                 if (!presignRes.ok) {
-                    if (presignRes.status === 401){ 
+                    if (presignRes.status === 401) {
                         window.location.href = "/login";
                         return;
                     }

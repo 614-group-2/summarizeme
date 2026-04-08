@@ -98,6 +98,16 @@ resource "aws_iam_role_policy" "ec2_app_policy" {
         Effect   = "Allow"
         Action   = ["dynamodb:PutItem", "dynamodb:Query", "dynamodb:GetItem", "dynamodb:UpdateItem"]
         Resource = aws_dynamodb_table.lectures.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup",
+          "logs:CreateLogStream",
+          "logs:PutLogEvents",
+          "logs:DescribeLogStreams"
+        ]
+        Resource = "*"
       }
     ]
   })
@@ -106,5 +116,10 @@ resource "aws_iam_role_policy" "ec2_app_policy" {
 resource "aws_iam_instance_profile" "ec2_profile" {
   name = "summarizeme-ec2-profile"
   role = aws_iam_role.ec2_role.name
+}
+
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/summarizeme/flask-app"
+  retention_in_days = 14
 }
 

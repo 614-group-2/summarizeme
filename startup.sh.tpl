@@ -20,7 +20,7 @@ echo "COGNITO_USER_POOL_ID=${cognito_user_pool_id}" >> /etc/environment
 export COGNITO_DOMAIN="${cognito_domain}"
 export COGNITO_CLIENT_ID="${cognito_client_id}"
 export COGNITO_USER_POOL_ID="${cognito_user_pool_id}"
-# echo y | sudo yum install git
+echo y | sudo yum install git
 
 echo ${gh_token}
 

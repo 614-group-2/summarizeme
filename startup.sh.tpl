@@ -20,7 +20,7 @@ echo "COGNITO_USER_POOL_ID=${cognito_user_pool_id}" >> /etc/environment
 export COGNITO_DOMAIN="${cognito_domain}"
 export COGNITO_CLIENT_ID="${cognito_client_id}"
 export COGNITO_USER_POOL_ID="${cognito_user_pool_id}"
-echo y | sudo yum install git
+# echo y | sudo yum install git
 
 echo ${gh_token}
 
@@ -28,7 +28,7 @@ echo ${gh_token}
 git clone -b feature/upload-options https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.git
 cd summarizeme
 
-git pull
+# git pull
 
 cd flask-app
 

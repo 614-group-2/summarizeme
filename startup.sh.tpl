@@ -1,4 +1,6 @@
 #!/bin/bash
+echo "DEBUG: Start time $(date)" >> /var/log/summarizeme-startup.log
+
 echo "API_URL=${api_url}" >> /etc/environment
 echo "BUCKET_NAME=${bucket_name}" >> /etc/environment
 export BUCKET_NAME="${bucket_name}"
@@ -34,6 +36,8 @@ cd flask-app
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
+echo "DEBUG: End time $(date)" >> /var/log/summarizeme-startup.log
 
 # start the app
 python3 app.py

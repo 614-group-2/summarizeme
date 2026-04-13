@@ -314,7 +314,7 @@ def extract_ranked_topic_candidates(transcript_text):
     return candidates
 
 
-def build_topic_selection_prompt(transcript_text, topic_candidates, limit=TOP_TOPIC_COUNT):
+def build_summary_bundle_prompt(transcript_text, topic_candidates, limit=TOP_TOPIC_COUNT):
     candidate_lines = []
     for idx, candidate in enumerate(topic_candidates, start=1):
         candidate_lines.append(
@@ -324,20 +324,22 @@ def build_topic_selection_prompt(transcript_text, topic_candidates, limit=TOP_TO
             f"signal={candidate['section_signal_score']:.2f})"
         )
 
-    candidate_block = "\n".join(candidate_lines)
+    candidate_block = "\n".join(candidate_lines) or "No Comprehend candidates were extracted."
 
     return f"""
-You are analyzing a college lecture transcript.
+You are creating structured study notes for a college lecture.
 
 Below is a ranked list of candidate phrases extracted by Amazon Comprehend.
-These candidates are NOT guaranteed to be the actual main themes of the lecture.
+Treat those phrases as hints, not ground truth.
 
-Your task:
+Your tasks:
 - Choose the {limit} best lecture themes
 - Prefer major lecture concepts, recurring academic themes, and clear topic labels
 - Avoid vague conversational phrases, filler phrases, logistics phrases, and context-only wording
 - If multiple candidates overlap, choose the best representative phrase
 - Normalize the final labels so they read like clear lecture themes
+- Write a short theme summary for each selected theme
+- Write one thorough overall lecture summary for a student
 
 Return ONLY valid JSON in this format:
 {{
@@ -345,10 +347,24 @@ Return ONLY valid JSON in this format:
     {{
       "label": "Clear normalized theme name",
       "source_candidates": ["candidate 1", "candidate 2"],
-      "why": "short explanation"
+      "why": "short explanation",
+      "summary": "3-5 sentence summary for this theme"
     }}
-  ]
+  ],
+  "summary": "Markdown lecture summary"
 }}
+
+Requirements:
+- Return at most {limit} topics
+- Use the transcript as the source of truth
+- `topics[].summary` must stay focused on that specific theme
+- `summary` must be markdown and include these sections in this exact order:
+  1. `## Overall Summary`
+  2. `## Main Themes and Details`
+  3. `## Relationships Across Themes`
+  4. `## Key Takeaways`
+- Do not invent details not supported by the transcript
+- Do not wrap the JSON in markdown fences
 
 Candidate phrases:
 {candidate_block}
@@ -374,8 +390,30 @@ def extract_json_object(text):
     return text[start:end + 1]
 
 
-def select_best_topics_with_bedrock(transcript_text, topic_candidates, limit=TOP_TOPIC_COUNT):
-    prompt = build_topic_selection_prompt(transcript_text, topic_candidates, limit=limit)
+def extract_bedrock_text(response_body, empty_error_message):
+    output = response_body.get("output", {})
+    message = output.get("message", {})
+    content = message.get("content", [])
+
+    if not content:
+        raise ValueError(empty_error_message)
+
+    text_parts = []
+    for block in content:
+        text = block.get("text", "").strip()
+        if text:
+            text_parts.append(text)
+
+    raw_text = "\n".join(text_parts).strip()
+    if not raw_text:
+        raise ValueError(empty_error_message)
+
+    return raw_text
+
+
+def invoke_bedrock_text(prompt, max_new_tokens, temperature=0.2):
+    logger.info("Using Bedrock model: %s", BEDROCK_MODEL_ID)
+    logger.info("AWS region: %s", os.environ.get("AWS_REGION"))
 
     body = {
         "messages": [
@@ -387,8 +425,8 @@ def select_best_topics_with_bedrock(transcript_text, topic_candidates, limit=TOP
             }
         ],
         "inferenceConfig": {
-            "max_new_tokens": 800,
-            "temperature": 0.1,
+            "max_new_tokens": max_new_tokens,
+            "temperature": temperature,
             "top_p": 0.9
         }
     }
@@ -401,221 +439,64 @@ def select_best_topics_with_bedrock(transcript_text, topic_candidates, limit=TOP
     )
 
     response_body = json.loads(response["body"].read())
-    output = response_body.get("output", {})
-    message = output.get("message", {})
-    content = message.get("content", [])
+    return extract_bedrock_text(response_body, "Bedrock returned empty content")
 
-    if not content:
-        raise ValueError("Bedrock returned no topic selection content")
 
-    text_parts = []
-    for block in content:
-        text = block.get("text", "").strip()
-        if text:
-            text_parts.append(text)
-
-    raw_text = "\n".join(text_parts).strip()
-    if not raw_text:
-        raise ValueError("Bedrock returned empty topic selection content")
-
-    parsed = json.loads(extract_json_object(raw_text))
+def normalize_summary_bundle(parsed, limit=TOP_TOPIC_COUNT):
     topics = parsed.get("topics", [])
-
-    if not topics:
-        raise ValueError("Bedrock returned no selected topics")
+    if not isinstance(topics, list) or not topics:
+        raise ValueError("Bedrock returned no topics in the summary bundle")
 
     normalized_topics = []
     for item in topics[:limit]:
         label = (item.get("label") or "").strip()
+        summary = (item.get("summary") or "").strip()
         if not label:
             continue
+        if not summary:
+            continue
+
+        source_candidates = item.get("source_candidates", [])
+        if not isinstance(source_candidates, list):
+            source_candidates = []
+
+        normalized_source_candidates = []
+        for candidate in source_candidates:
+            if not isinstance(candidate, str):
+                continue
+            cleaned_candidate = candidate.strip()
+            if cleaned_candidate:
+                normalized_source_candidates.append(cleaned_candidate)
 
         normalized_topics.append({
             "label": label,
-            "source_candidates": item.get("source_candidates", []),
-            "why": item.get("why", "")
+            "source_candidates": normalized_source_candidates,
+            "why": (item.get("why") or "").strip(),
+            "summary": summary
         })
 
     if not normalized_topics:
-        raise ValueError("No valid normalized topics returned by Bedrock")
+        raise ValueError("No valid normalized topics with summaries returned by Bedrock")
 
-    return normalized_topics
-
-
-def build_bedrock_prompt(transcript_text, selected_topics, topic_summaries):
-    topic_block = "\n".join(
-        f"- {topic['label']}"
-        for topic in selected_topics
-    )
-
-    topic_summary_block = "\n\n".join(
-        f"Theme: {item['topic']}\nShort summary: {item['summary']}"
-        for item in topic_summaries
-    )
-
-    return f"""
-You are creating detailed study notes for a college lecture.
-
-The lecture has already been analyzed and the main themes were identified.
-
-Normalized lecture themes:
-{topic_block}
-
-Short summaries of those themes:
-{topic_summary_block}
-
-Using the full lecture transcript, write a thorough lecture summary for a student.
-
-Your response must include these sections in order:
-
-1. Overall Summary
-2. Main Themes and Details
-3. Relationships Across Themes
-4. Key Takeaways
-
-Instructions:
-- Focus on academic content and substantive lecture themes
-- Do not over-emphasize logistics, filming notes, scheduling details, or casual filler
-- Be detailed, organized, accurate, and useful for studying
-- Do not invent details not supported by the transcript
-
-Full lecture transcript:
-{transcript_text}
-""".strip()
-
-
-def generate_summary(transcript_text, topics, topic_summaries):
-    """
-    Call Bedrock to generate the final lecture summary text.
-    """
-    prompt = build_bedrock_prompt(transcript_text, topics, topic_summaries)
-
-    body = {
-    "messages": [
-        {
-            "role": "user",
-            "content": [
-                {
-                    "text": prompt
-                }
-            ]
-        }
-    ],
-    "inferenceConfig": {
-        "max_new_tokens": 1200,
-        "temperature": 0.3,
-        "top_p": 0.9
-    }
-}
-
-    logger.info(f"Using Bedrock model: {BEDROCK_MODEL_ID}")
-    logger.info(f"AWS region: {os.environ.get('AWS_REGION')}")
-
-    response = bedrock_runtime.invoke_model(
-        modelId=BEDROCK_MODEL_ID,
-        body=json.dumps(body),
-        contentType="application/json",
-        accept="application/json"
-    )
-
-    response_body = json.loads(response["body"].read())
-
-    output = response_body.get("output", {})
-    message = output.get("message", {})
-    content = message.get("content", [])
-
-    if not content:
-        raise ValueError("Nova returned no summary content")
-
-    summary_parts = []
-    for block in content:
-        text = block.get("text", "").strip()
-        if text:
-            summary_parts.append(text)
-
-    summary_text = "\n".join(summary_parts).strip()
-
+    summary_text = (parsed.get("summary") or "").strip()
     if not summary_text:
-        raise ValueError("Nova returned an empty summary")
+        raise ValueError("Bedrock returned an empty overall summary")
 
-    return summary_text
+    return {
+        "topics": normalized_topics,
+        "summary": summary_text
+    }
+
+def generate_summary_bundle(transcript_text, topic_candidates, limit=TOP_TOPIC_COUNT):
+    prompt = build_summary_bundle_prompt(transcript_text, topic_candidates, limit=limit)
+    raw_text = invoke_bedrock_text(prompt, max_new_tokens=2200, temperature=0.2)
+    parsed = json.loads(extract_json_object(raw_text))
+    return normalize_summary_bundle(parsed, limit=limit)
 
 def slugify_topic(text):
     cleaned = re.sub(r"[^a-zA-Z0-9\s-]", "", text).strip().lower()
     cleaned = re.sub(r"\s+", "-", cleaned)
     return cleaned[:80] or "topic"
-
-
-def build_topic_summary_prompt(topic, transcript_text):
-    label = topic["label"]
-    source_candidates = ", ".join(topic.get("source_candidates", []))
-
-    return f"""
-You are helping create study notes for a college lecture.
-
-Normalized lecture theme:
-{label}
-
-Original candidate phrases related to this theme:
-{source_candidates}
-
-Using the lecture transcript below, write a short summary of this theme.
-Keep it to 3-5 sentences.
-Focus on what the lecture says about this specific theme.
-
-Lecture transcript:
-{transcript_text}
-""".strip()
-
-
-def generate_topic_summary(topic, transcript_text):
-    prompt = build_topic_summary_prompt(topic, transcript_text)
-
-    body = {
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "text": prompt
-                    }
-                ]
-            }
-        ],
-        "inferenceConfig": {
-            "max_new_tokens": 275,
-            "temperature": 0.2,
-            "top_p": 0.9
-        }
-    }
-
-    response = bedrock_runtime.invoke_model(
-        modelId=BEDROCK_MODEL_ID,
-        body=json.dumps(body),
-        contentType="application/json",
-        accept="application/json"
-    )
-
-    response_body = json.loads(response["body"].read())
-    output = response_body.get("output", {})
-    message = output.get("message", {})
-    content = message.get("content", [])
-
-    if not content:
-        raise ValueError(f"No Bedrock topic summary returned for topic: {topic}")
-
-    summary_parts = []
-    for block in content:
-        text = block.get("text", "").strip()
-        if text:
-            summary_parts.append(text)
-
-    summary_text = "\n".join(summary_parts).strip()
-
-    if not summary_text:
-        raise ValueError(f"Empty Bedrock topic summary returned for topic: {topic}")
-
-    return summary_text
 
 
 def save_ranked_topics_to_s3(job_id, ranked_topics):
@@ -837,22 +718,20 @@ def handler(event, context):
             topic_candidates = extract_ranked_topic_candidates(transcript_text)
             save_ranked_topics_to_s3(job_id, topic_candidates)
 
-            try:
-                selected_topics = select_best_topics_with_bedrock(
-                    transcript_text,
-                    topic_candidates,
-                    limit=TOP_TOPIC_COUNT
-                )
-            except Exception:
-                logger.exception("Bedrock topic selection failed, falling back to top candidates")
-                selected_topics = [
-                    {
-                        "label": item["text"],
-                        "source_candidates": [item["text"]],
-                        "why": "Fallback from ranked Comprehend candidates"
-                    }
-                    for item in topic_candidates[:TOP_TOPIC_COUNT]
-                ]
+            summary_bundle = generate_summary_bundle(
+                transcript_text,
+                topic_candidates,
+                limit=TOP_TOPIC_COUNT
+            )
+
+            selected_topics = [
+                {
+                    "label": item["label"],
+                    "source_candidates": item.get("source_candidates", []),
+                    "why": item.get("why", "")
+                }
+                for item in summary_bundle["topics"]
+            ]
 
             topic_labels = [item["label"] for item in selected_topics]
 
@@ -880,8 +759,8 @@ def handler(event, context):
 
             topic_summaries = []
 
-            for idx, topic in enumerate(selected_topics, start=1):
-                topic_summary = generate_topic_summary(topic, transcript_text)
+            for idx, topic in enumerate(summary_bundle["topics"], start=1):
+                topic_summary = topic["summary"]
                 s3_keys = save_topic_summary_to_s3(job_id, idx, topic["label"], topic_summary)
 
                 topic_summaries.append({
@@ -893,8 +772,7 @@ def handler(event, context):
                     "why": topic.get("why", "")
                 })
 
-            # Step 6: run Bedrock for the final lecture summary using topics + topic summaries + full transcript.
-            summary_text = generate_summary(transcript_text, selected_topics, topic_summaries)
+            summary_text = summary_bundle["summary"]
             summary_key = save_summary_to_s3(job_id, summary_text)
 
             table.update_item(

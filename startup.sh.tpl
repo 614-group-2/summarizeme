@@ -28,7 +28,7 @@ echo ${gh_token}
 git clone -b feature/upload-options https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.git
 cd summarizeme
 
-# git pull
+git pull
 
 cd flask-app
 

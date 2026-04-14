@@ -338,7 +338,7 @@ Your tasks:
 - Avoid vague conversational phrases, filler phrases, logistics phrases, and context-only wording
 - If multiple candidates overlap, choose the best representative phrase
 - Normalize the final labels so they read like clear lecture themes
-- Write a short theme summary for each selected theme
+- Write a 3-5 sentence summary for each selected theme covering what the lecture says about it
 - Write one thorough overall lecture summary for a student
 
 Return ONLY valid JSON in this format:
@@ -489,7 +489,7 @@ def normalize_summary_bundle(parsed, limit=TOP_TOPIC_COUNT):
 
 def generate_summary_bundle(transcript_text, topic_candidates, limit=TOP_TOPIC_COUNT):
     prompt = build_summary_bundle_prompt(transcript_text, topic_candidates, limit=limit)
-    raw_text = invoke_bedrock_text(prompt, max_new_tokens=2200, temperature=0.2)
+    raw_text = invoke_bedrock_text(prompt, max_new_tokens=3000, temperature=0.2)
     parsed = json.loads(extract_json_object(raw_text))
     return normalize_summary_bundle(parsed, limit=limit)
 

@@ -15,6 +15,8 @@
         <div class="d-flex gap-3">
             <a href="/dashboard" style="color: #ccc; text-decoration: none; font-size: 14px;">Dashboard</a>
             <a href="/upload" style="color: #ccc; text-decoration: none; font-size: 14px;">Upload</a>
+            <a href="/logout" style="color: #ccc; text-decoration: none; font-size: 14px;">Logout</a>
+
         </div>
     </nav>
 
@@ -86,8 +88,10 @@
             </div>
 
             {% else %}
+            <script>var jobId = {{ result.JobID | tojson }};</script>
 
             {% if result.topicSummaries %}
+            {% if result.topTopics %}
             <div
                 style="background: #fff; border-radius: 10px; padding: 20px 24px; border: 1px solid #eee; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 12px;">
                 <h2
@@ -103,6 +107,32 @@
                     {% endfor %}
                 </div>
             </div>
+            {% else %}
+            <div id="topics-reveal-bar"
+                style="display:flex; align-items:center; justify-content:space-between; padding: 8px 12px; background: #fffbf5; border: 1px dashed #fed7aa; border-radius: 8px; margin-bottom: 10px;">
+                <span style="font-size: 12px; color: #92400e;">Key topics were not requested at upload</span>
+                <button onclick="showTopicsAnyway()"
+                    style="background: none; border: 1px solid #fed7aa; color: #c2410c; border-radius: 6px; padding: 4px 12px; font-size: 11px; cursor: pointer;">Show
+                    anyway</button>
+            </div>
+            <div id="topics-hidden" style="display:none;">
+                <div
+                    style="background: #fff; border-radius: 10px; padding: 20px 24px; border: 1px solid #eee; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 12px;">
+                    <h2
+                        style="font-size: 12px; font-weight: 600; color: #1a1a2e; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px;">
+                        Key Topics</h2>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <span onclick="showSummary('overall')" id="tag-overall"
+                            style="background: #FF9900; color: #fff; padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #FF9900;">Overview</span>
+                        {% for ts in result.topicSummaries %}
+                        <span onclick="showSummary('topic-{{ loop.index }}')" id="tag-topic-{{ loop.index }}"
+                            style="background: #fff7ed; color: #c2410c; padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid #fed7aa;">{{
+                            ts.topic }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
             {% endif %}
 
             <!-- Tabs -->
@@ -136,10 +166,25 @@
                                 style="font-size: 12px; font-weight: 600; color: #1a1a2e; text-transform: uppercase; letter-spacing: 0.5px; margin: 0;">
                                 Overall Summary</h2>
                             {% if polly_audio_url %}
+                            {% if result.audioPlayback != false %}
                             <button id="pollyBtn" onclick="toggleAudio()"
                                 style="padding: 6px 14px; background: #1a1a2e; color: #fff; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;">
                                 ▶ Listen (Polly)
                             </button>
+                            {% else %}
+                            <div id="audio-reveal-bar"
+                                style="display:flex; align-items:center; justify-content:space-between; padding: 8px 12px; background: #f8faff; border: 1px dashed #93c5fd; border-radius: 8px; margin-bottom: 12px;">
+                                <span style="font-size: 12px; color: #1e40af;">Audio playback was not requested at
+                                    upload </span>
+                                <button onclick="showAudioAnyway()"
+                                    style="background: none; border: 1px solid #93c5fd; color: #1e40af; border-radius: 6px; padding: 4px 12px; font-size: 11px; cursor: pointer;">Listen
+                                    anyway</button>
+                            </div>
+                            <button id="pollyBtn" onclick="toggleAudio()"
+                                style="display:none; padding: 6px 14px; background: #1a1a2e; color: #fff; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;">
+                                ▶ Listen (Polly)
+                            </button>
+                            {% endif %}
                             {% endif %}
                         </div>
                         <div id="audioPlayer"
@@ -259,7 +304,17 @@
                 btn.style.border = 'none';
             }
         }
+        function showTopicsAnyway() {
+            document.getElementById('topics-reveal-bar').style.display = 'none';
+            document.getElementById('topics-hidden').style.display = 'block';
+            localStorage.setItem('show-topics-' + jobId, 'true');
+        }
 
+        function showAudioAnyway() {
+            document.getElementById('audio-reveal-bar').style.display = 'none';
+            document.getElementById('pollyBtn').style.display = 'inline-block';
+            localStorage.setItem('show-audio-' + jobId, 'true');
+        }
         // When the audio finishes naturally, reset the button and hide the player
         document.addEventListener('DOMContentLoaded', function () {
             const audio = document.getElementById('pollyAudio');
@@ -294,6 +349,20 @@
                     }
                 });
             }
+            if (typeof jobId !== 'undefined') {
+                if (localStorage.getItem('show-topics-' + jobId) === 'true') {
+                    var bar = document.getElementById('topics-reveal-bar');
+                    var hidden = document.getElementById('topics-hidden');
+                    if (bar) bar.style.display = 'none';
+                    if (hidden) hidden.style.display = 'block';
+                }
+                if (localStorage.getItem('show-audio-' + jobId) === 'true') {
+                    var audioBar = document.getElementById('audio-reveal-bar');
+                    var pollyBtn = document.getElementById('pollyBtn');
+                    if (audioBar) audioBar.style.display = 'none';
+                    if (pollyBtn) pollyBtn.style.display = 'inline-block';
+                }
+            }
         });
     </script>
 
@@ -309,7 +378,7 @@
     <script>
         var summaryEl = document.getElementById('summaryContent');
         if (summaryEl) {
-           summaryEl.innerHTML = marked.parse({{ result.summary | default('') | tojson }});
+            summaryEl.innerHTML = marked.parse({{ result.summary | default('') | tojson }});
         }
     </script>
 </body>

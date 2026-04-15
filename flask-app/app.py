@@ -161,6 +161,8 @@ def presign():
     data = request.get_json()
     title = data.get("title", "Untitled Lecture")
     filename = data.get("filename", "recording.mp3")
+    top_topics = data.get("topTopics", True)
+    audio_playback = data.get("audioPlayback", True)
  
     try:
         token = request.cookies.get("id_token")
@@ -192,7 +194,9 @@ def presign():
         "title": title,
         "filename": filename,
         "createdAt": datetime.now().isoformat(),
-        "sourceS3Key": s3_key
+        "sourceS3Key": s3_key,
+        "topTopics": top_topics,          
+        "audioPlayback": audio_playback 
     })
     app.logger.info("Successfully generated presigned URL")
     
@@ -348,6 +352,12 @@ def results(job_id):
             app.logger.error(f"Encountered an Error: {e}")
 
     return render_template("result.html", result=result, transcript=transcript, polly_audio_url=polly_audio_url)
+
+@app.route("/logout")
+def logout():
+    response = redirect("/login")
+    response.delete_cookie("id_token")
+    return response
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=80, debug=True)

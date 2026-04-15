@@ -1,4 +1,6 @@
 #!/bin/bash
+echo "DEBUG: Start time $(date)" >> /var/log/summarizeme-startup.log
+
 echo "API_URL=${api_url}" >> /etc/environment
 echo "BUCKET_NAME=${bucket_name}" >> /etc/environment
 export BUCKET_NAME="${bucket_name}"
@@ -23,7 +25,7 @@ echo y | sudo yum install git
 echo ${gh_token}
 
 # clone repo and cd to flask
-git clone https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.git 
+git clone https://x-access-token:${gh_token}@github.com/614-group-2/summarizeme.git
 cd summarizeme
 
 git pull
@@ -34,6 +36,8 @@ cd flask-app
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
+echo "DEBUG: End time $(date)" >> /var/log/summarizeme-startup.log
 
 # start the app
 python3 app.py

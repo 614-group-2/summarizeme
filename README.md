@@ -63,6 +63,11 @@ You are now fully able to use and interact with our application! Some things you
     browse the transcript, view the AI-Generated summaries of both the full lecture and individual key topics, and
   listen to a Text-to-Speech reading of the main summary
 
+### Tearing Down the App
+When finished using the app, be sure to tear down all resources to prevent unwanted AWS charges. To do this, simply
+re-run the GitHub Actions Workflow using the same branch and environment, but with "terraform_destroy" selected as the
+Terraform Action to Perform. 
+
 ### Additional Documentation:
 This was useful for us to keep track of during development, so we've decided to leave it here for posterity
 

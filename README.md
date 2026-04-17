@@ -1,14 +1,72 @@
-## Setup Instructions
-The app is run using terraform_apply on GitHub Actions. In order for the repo to be properly cloned on the frontend EC2
-server, a secret Personal Access token must be configured for the environment in which the action is to be run. To
-configure a personal access token, visit https://github.com/settings/tokens and configure a Personal Access Token
-(classic) with repo access. This token should then be added as to a secret called GH_TOKEN at https://github.com/614-group-2/summarizeme/settings/environments.
+# SummarizeMe Automated Lecture Summarization Tool
 
-# SummarizeMe
+### Introduction
 SummarizeMe is an AWS-powered lecture summarization tool which uses AI services to transcribe lecture recordings,
-extract key topics, generate summaries, and present audio output to users. 
+extract key topics, generate summaries, and present audio output to users. The application runs fully on the cloud,
+making use of many services provided by AWS, including Transcribe, Comprehend, Bedrock, Polly, EC2, S3, DynamoDB,
+Lambda, API Gateway, and CloudWatch, all provisioned using Terraform scripts for consistency and repeatability. Below is
+a brief User Guide for SummarizeMe, including how to correctly configure the needed GitHub Environment secrets, how to
+run and access the application through GitHub Actions, and a brief description of some of the features of the app. 
 
-## S3 Bucket Prefixes
+## User Guide
+The following user guide presents all the needed information for spinning up the application, all the way from initial
+setup to summarizing your first lecture. Where appropriate, images are included to provide clarity.
+
+### Initial Setup
+In order to run correctly, SummarizeMe needs access to a handful of important, secret values, including AWS credentials
+and a GitHub Personal Access Token. To begin configuring your personal environment for the repo, navigate to the 
+[environment settings](https://github.com/614-group-2/summarizeme/settings/environments) page of the SummarizeMe GitHub repository.
+
+Once there, create a new environment, named for your GitHub username, and add each of the following secrets: 
+- `ALERT_EMAIL`: The email address to which you'd like any CloudWatch SNS alerts to be sent for this run of the app
+- `AWS_ACCESS_KEY_ID`: The ID of an AWS Secret Access Key, which can be created [here](https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/security_credentials/access-key-wizard)
+- `AWS_SECRET_ACCESS_KEY`: The actual Secret Access Key value, obtained by downloading the csv for a created access key
+- `GH_TOKEN`: A GitHub Personal Access Token (classic), which can be created [here](https://github.com/settings/tokens)
+  - This allows the SummarizeMe repository to be properly cloned onto the EC2 server that serves the frontend
+- `TF_STATE_KEY`: The path/name of the terraform state file. Should be of the form `state/{Environment Name}/terraform.tfstate`
+- `TF_VAR_EC2_KEY_NAME`: AWS Key Pair name to be used for the frontend EC2 instance. 
+
+Once all secrets are correctly added, the environment page should look like the following image:
+![Screenshot of completed secrets list](./readme_images/completed_env.png)
+
+If so, initial setup is complete!
+
+### Running the Application
+The application is run using a GitHub Actions Workflow. To run the application, navigate to the [Actions tab](https://github.com/614-group-2/summarizeme/actions/workflows/main.yml)
+for the main workflow. Open the "Run workflow" menu, and select the `main` branch, your environment, and
+the "terraform_apply" Terraform Action. Example:
+![Example image for workflow run](./readme_images/run_workflow_apply.png)
+
+Click "Run workflow" at the bottom of the menu to start the Terraform Apply process. You should be taken to a screen
+showing the progress of the run, which should take about 2 minutes to complete. Once it has finished, click into the
+finished workflow run and open the output for the "Terraform Apply" step, as shown in the following screenshots. 
+![Workflow in progress](./readme_images/workflow_running.png)
+![Workflow Finished](./readme_images/workflow_done.png)
+![TF Apply Dropdown](./readme_images/dropdown.png)
+
+At the bottom of the output for Terraform Apply, the public IP address of the frontend EC2 server will be displayed,
+along with some other values that are useful for debugging:
+![EC2 IP](./readme_images/ec2_ip.png)
+
+In a new browser tab, navigate to `http://{ec2_public_ip}`, using the IP from the Terraform output. You should see the
+SummarizeMe login page!
+![Login Page](./readme_images/login_page.png)
+
+### Using the App
+You are now fully able to use and interact with our application! Some things you should try include:
+- Creating and logging into an account.
+  - Use our sign up page, then sign in via our login page. Credentials are securely managed via AWS Cognito, and all user data is protected behind account authentication.
+- Uploading a lecture.
+  - We've included some example recordings in the GitHub repository at `/user_guide/sample_lectures/`. Give one a try!
+- Viewing your lecture summary and key topics.
+  - Once a lecture is processed, clicking on the arrow on its dashboard entry will show the results page, where you can
+    browse the transcript, view the AI-Generated summaries of both the full lecture and individual key topics, and
+  listen to a Text-to-Speech reading of the main summary
+
+### Additional Documentation:
+This was useful for us to keep track of during development, so we've decided to leave it here for posterity
+
+#### S3 Bucket Prefixes
 SummarizeMe makes use of a backend S3 bucket to store large, unstructured files including lecture recordings, generated
 summaries, and outputted Text-to-Speech audio files. To keep these artifacts organized, the following S3 prefix
 structure is used, akin to directory organization on a file system. 

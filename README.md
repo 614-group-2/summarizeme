@@ -27,7 +27,7 @@ Once there, create a new environment, named for your GitHub username, and add ea
 - `TF_VAR_EC2_KEY_NAME`: AWS Key Pair name to be used for the frontend EC2 instance. 
 
 Once all secrets are correctly added, the environment page should look like the following image:
-![Screenshot of completed secrets list](./readme_images/completed_env.png)
+![Screenshot of completed secrets list](./user_guide/readme_images/completed_env.png)
 
 If so, initial setup is complete!
 
@@ -35,22 +35,22 @@ If so, initial setup is complete!
 The application is run using a GitHub Actions Workflow. To run the application, navigate to the [Actions tab](https://github.com/614-group-2/summarizeme/actions/workflows/main.yml)
 for the main workflow. Open the "Run workflow" menu, and select the `main` branch, your environment, and
 the "terraform_apply" Terraform Action. Example:
-![Example image for workflow run](./readme_images/run_workflow_apply.png)
+![Example image for workflow run](./user_guide/readme_images/run_workflow_apply.png)
 
 Click "Run workflow" at the bottom of the menu to start the Terraform Apply process. You should be taken to a screen
 showing the progress of the run, which should take about 2 minutes to complete. Once it has finished, click into the
 finished workflow run and open the output for the "Terraform Apply" step, as shown in the following screenshots. 
-![Workflow in progress](./readme_images/workflow_running.png)
-![Workflow Finished](./readme_images/workflow_done.png)
-![TF Apply Dropdown](./readme_images/dropdown.png)
+![Workflow in progress](./user_guide/readme_images/workflow_running.png)
+![Workflow Finished](./user_guide/readme_images/workflow_done.png)
+![TF Apply Dropdown](./user_guide/readme_images/dropdown.png)
 
 At the bottom of the output for Terraform Apply, the public IP address of the frontend EC2 server will be displayed,
 along with some other values that are useful for debugging:
-![EC2 IP](./readme_images/ec2_ip.png)
+![EC2 IP](./user_guide/readme_images/ec2_ip.png)
 
 In a new browser tab, navigate to `http://{ec2_public_ip}`, using the IP from the Terraform output. You should see the
 SummarizeMe login page!
-![Login Page](./readme_images/login_page.png)
+![Login Page](./user_guide/readme_images/login_page.png)
 
 ### Using the App
 You are now fully able to use and interact with our application! Some things you should try include:

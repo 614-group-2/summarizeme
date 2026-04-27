@@ -60,7 +60,8 @@ You are now fully able to use and interact with our application! Some things you
 - Creating and logging into an account.
   - Use our sign up page, then sign in via our login page. Credentials are securely managed via AWS Cognito, and all user data is protected behind account authentication.
 - Uploading a lecture.
-  - We've included some example recordings in the GitHub repository at `/user_guide/sample_lectures/`. Give one a try!
+  - We've included some example recordings in a Google Drive folder, which can be found [here](https://drive.google.com/drive/u/1/folders/1gzWz6FvmJnZ4lJ52ui-Utb74MlJpCL3j) and can be
+  accessed by anyone with an RIT email address. Give one a try!
 - Viewing your lecture summary and key topics.
   - Once a lecture is processed, clicking on the arrow on its dashboard entry will show the results page, where you can
     browse the transcript, view the AI-Generated summaries of both the full lecture and individual key topics, and

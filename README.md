@@ -1,4 +1,4 @@
-# SummarizeMe Automated Lecture Summarization Tool
+# [SummarizeMe](https://github.com/614-group-2/summarizeme) Automated Lecture Summarization Tool
 
 ### Introduction
 SummarizeMe is an AWS-powered lecture summarization tool which uses AI services to transcribe lecture recordings,

@@ -17,6 +17,9 @@ In order to run correctly, SummarizeMe needs access to a handful of important, s
 and a GitHub Personal Access Token. To begin configuring your personal environment for the repo, navigate to the 
 [environment settings](https://github.com/614-group-2/summarizeme/settings/environments) page of the SummarizeMe GitHub repository.
 
+Note: for course instructors, environments have already been created with placeholder values for each of the required 
+secrets. Please replace these values with the correct ones, as described in the following section. 
+
 Once there, create a new environment, named for your GitHub username, and add each of the following secrets: 
 - `ALERT_EMAIL`: The email address to which you'd like any CloudWatch SNS alerts to be sent for this run of the app
 - `AWS_ACCESS_KEY_ID`: The ID of an AWS Secret Access Key, which can be created [here](https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/security_credentials/access-key-wizard)
@@ -57,7 +60,8 @@ You are now fully able to use and interact with our application! Some things you
 - Creating and logging into an account.
   - Use our sign up page, then sign in via our login page. Credentials are securely managed via AWS Cognito, and all user data is protected behind account authentication.
 - Uploading a lecture.
-  - We've included some example recordings in the GitHub repository at `/user_guide/sample_lectures/`. Give one a try!
+  - We've included some example recordings in a Google Drive folder, which can be found [here](https://drive.google.com/drive/u/1/folders/1gzWz6FvmJnZ4lJ52ui-Utb74MlJpCL3j) and can be
+  accessed by anyone with an RIT email address. Give one a try!
 - Viewing your lecture summary and key topics.
   - Once a lecture is processed, clicking on the arrow on its dashboard entry will show the results page, where you can
     browse the transcript, view the AI-Generated summaries of both the full lecture and individual key topics, and

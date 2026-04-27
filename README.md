@@ -105,6 +105,10 @@ When finished using the app, be sure to tear down all resources to prevent unwan
 re-run the GitHub Actions Workflow using the same branch and environment, but with "terraform_destroy" selected as the
 Terraform Action to Perform. 
 
+### Cost Awareness
+AWS Transcribe is the most significant per-use cost at $0.024 per audio minute — approximately $14.40/month at 600 minutes of audio. All other services including Lambda, 
+S3, DynamoDB, Cognito, and CloudWatch remain within or near the AWS free tier at typical usage levels. Always run terraform destroy when finished to avoid ongoing EC2 charges.
+
 ### Additional Documentation:
 This was useful for us to keep track of during development, so we've decided to leave it here for posterity
 

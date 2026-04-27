@@ -47,6 +47,9 @@ finished workflow run and open the output for the "Terraform Apply" step, as sho
 ![Workflow Finished](./user_guide/readme_images/workflow_done.png)
 ![TF Apply Dropdown](./user_guide/readme_images/dropdown.png)
 
+> **Note:** After the workflow completes, the application may take a few additional minutes to become accessible as the EC2 instance finishes its startup process. If you see a connection error when
+first navigating to the EC2 IP, wait 2-3 minutes and try again.
+
 At the bottom of the output for Terraform Apply, the public IP address of the frontend EC2 server will be displayed,
 along with some other values that are useful for debugging:
 ![EC2 IP](./user_guide/readme_images/ec2_ip.png)
@@ -66,6 +69,19 @@ You are now fully able to use and interact with our application! Some things you
   - Once a lecture is processed, clicking on the arrow on its dashboard entry will show the results page, where you can
     browse the transcript, view the AI-Generated summaries of both the full lecture and individual key topics, and
   listen to a Text-to-Speech reading of the main summary
+
+### Observability & Alerting
+SummarizeMe monitors pipeline health using a custom CloudWatch metric called `WorkflowErrorCount` in the `SummarizeMe/Workflows` namespace. This metric is incremented 
+any time a workflow failure is detected across the AI pipeline.
+
+- **Metric:** `WorkflowErrorCount` (namespace: `SummarizeMe/Workflows`)
+- **Alarm name:** `summarizeme-workflow-failure`
+- **Threshold:** Triggers when count is greater than 0 within a 60-second period — meaning any single failure fires the alarm
+- **SNS topic:** `summarizeme-alerts` — sends an email notification to the address configured in `ALERT_EMAIL`
+
+**To trigger during testing:** Create a plain text file, write any content in it, then rename it with a `.mp4` extension. Upload it through the app as a lecture recording. It will pass 
+the file type check but Transcribe will fail to process it, logging `"AWS error while starting transcription"` which increments the `WorkflowErrorCount` metric. The alarm will fire 
+within 60 seconds and an email notification will be sent to the address configured in `ALERT_EMAIL`. Both failure and recovery notifications are supported.
 
 ### Tearing Down the App
 When finished using the app, be sure to tear down all resources to prevent unwanted AWS charges. To do this, simply

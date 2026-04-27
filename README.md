@@ -70,6 +70,23 @@ You are now fully able to use and interact with our application! Some things you
     browse the transcript, view the AI-Generated summaries of both the full lecture and individual key topics, and
   listen to a Text-to-Speech reading of the main summary
 
+#### Application Screenshots
+
+**Signup Page** — Create a new account to get started.
+![Signup Page](./user_guide/readme_images/signup.jpg)
+
+**Upload Page** — Enter a lecture title, select an audio or video file, and choose your summary options before starting the processing pipeline.
+![Upload Page](./user_guide/readme_images/upload.jpg)
+
+**Dashboard** — View all submitted lectures and their current processing status. Click the arrow on a completed job to view results.
+![Dashboard](./user_guide/readme_images/dashboard.jpg)
+
+**Results Page** — Browse AI-generated summaries by topic and listen to the text-to-speech audio summary via Polly.
+![Results Page](./user_guide/readme_images/resultspage.jpg)
+
+**Results Page - Transcript** — View the full transcript of the lecture.
+![Results Transcript](./user_guide/readme_images/resultstranscript.jpg)
+
 ### Observability & Alerting
 SummarizeMe monitors pipeline health using a custom CloudWatch metric called `WorkflowErrorCount` in the `SummarizeMe/Workflows` namespace. This metric is incremented 
 any time a workflow failure is detected across the AI pipeline.

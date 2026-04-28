@@ -47,15 +47,20 @@ finished workflow run and open the output for the "Terraform Apply" step, as sho
 ![Workflow Finished](./user_guide/readme_images/workflow_done.png)
 ![TF Apply Dropdown](./user_guide/readme_images/dropdown.png)
 
-> **Note:** After the workflow completes, the application may take a few additional minutes to become accessible as the EC2 instance finishes its startup process. If you see a connection error when
-first navigating to the EC2 IP, wait 2-3 minutes and try again.
 
 At the bottom of the output for Terraform Apply, the public IP address of the frontend EC2 server will be displayed,
 along with some other values that are useful for debugging:
+
+> **Note:** After the workflow completes, the application may take a few additional minutes to become accessible as the EC2 instance finishes its startup process. If you see a connection error when
+first navigating to the EC2 IP, wait 2-3 minutes and try again.
+
 ![EC2 IP](./user_guide/readme_images/ec2_ip.png)
 
 In a new browser tab, navigate to `http://{ec2_public_ip}`, using the IP from the Terraform output. You should see the
 SummarizeMe login page!
+
+> **Note:** It is important to use `http` rather than `https` in the url, as SummarizeMe is not yet configured to support `https` traffic 
+
 ![Login Page](./user_guide/readme_images/login_page.png)
 
 ### Using the App
@@ -71,6 +76,7 @@ You are now fully able to use and interact with our application! Some things you
   listen to a Text-to-Speech reading of the main summary
 
 #### Application Screenshots
+Below are some images demonstrating the core interaction workflow for our application.
 
 **Signup Page** — Create a new account to get started.
 ![Signup Page](./user_guide/readme_images/signup.jpg)
@@ -96,8 +102,10 @@ any time a workflow failure is detected across the AI pipeline.
 - **Threshold:** Triggers when count is greater than 0 within a 60-second period — meaning any single failure fires the alarm
 - **SNS topic:** `summarizeme-alerts` — sends an email notification to the address configured in `ALERT_EMAIL`
 
-**To trigger during testing:** Create a plain text file, write any content in it, then rename it with a `.mp4` extension. Upload it through the app as a lecture recording. It will pass 
-the file type check but Transcribe will fail to process it, logging `"AWS error while starting transcription"` which increments the `WorkflowErrorCount` metric. The alarm will fire 
+**To trigger during testing:** Create a plain text file, write any content in it, then rename it with a `.mp4` extension. 
+We've included one such file, called `bad.mp4`, along with our sample lectures [here](https://drive.google.com/drive/u/1/folders/1gzWz6FvmJnZ4lJ52ui-Utb74MlJpCL3j).
+Upload it through the app as a lecture recording. It will pass the file type check but Transcribe will fail to process 
+it, logging `"AWS error while starting transcription"` which increments the `WorkflowErrorCount` metric. The alarm will fire 
 within 60 seconds and an email notification will be sent to the address configured in `ALERT_EMAIL`. Both failure and recovery notifications are supported.
 
 ### Tearing Down the App
